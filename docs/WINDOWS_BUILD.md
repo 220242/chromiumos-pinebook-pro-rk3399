@@ -124,6 +124,21 @@ If a build is stopped, running `build.sh` again skips the packages that are
 already built, and Chrome's compile carries on from the files it has already
 made.
 
+### Chrome with ThinLTO, one double click
+
+`build\windows\Build-Chrome-ThinLTO.cmd` checks the PC, rebuilds Chrome with
+ThinLTO and makes a new image in `output\chrome-thinlto\images\`. Expect most
+of a day or longer. It keeps Windows from sleeping, but not from
+restarting for updates, so pause those first, plug in the charger and leave
+the lid open. If it stops, start it again and it carries on. To only
+check that it could start:
+
+```powershell
+.\build\windows\Build-Chrome-ThinLTO.cmd -CheckOnly
+```
+
+More: [build/README.md](../build/README.md#with-thinlto).
+
 ## 4. Or build from a WSL shell
 
 ```bash
