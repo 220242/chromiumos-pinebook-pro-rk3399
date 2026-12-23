@@ -1,0 +1,7 @@
+# Chrome switches that always apply on the Pinebook Pro (see pinebook-chrome-keys).
+#
+# Compressed memory (zram): swap_management compresses with LZ4 and later
+# recompresses idle pages with zstd, but a Chromium build turns on Chromium's
+# field trial testing config, which forces zstd for everything
+# (EnabledZstd_20231003). swap_management asks Chrome for this feature.
+--enable-features=CrOSLateBootSwapZramCompAlgorithm:comp_algorithm/lz4

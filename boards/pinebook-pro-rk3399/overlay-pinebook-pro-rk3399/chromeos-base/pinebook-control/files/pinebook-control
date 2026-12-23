@@ -96,6 +96,20 @@ OVERCLOCK = {
 UNDERVOLT_STEPS = (0, 25, 50, 75, 100)
 VMIN = 800000
 
+
+def free_floor(name):
+    """The highest stock rate that runs at the table's lowest voltage. Going
+    below it saves next to nothing (an idle core or GPU is clock-gated, and
+    the same work only takes longer), so it is the minimum outside power
+    saving: 600 MHz for the A53, 816 MHz for the A72, 400 MHz for the GPU."""
+    opps = STOCK[name]["opps"]
+    return max(hz for hz, uv in opps if uv == opps[0][1])
+
+
+# How often schedutil may change a frequency. The kernel's default here is
+# 10 ms, more than half a frame at 60 Hz.
+SCHEDUTIL_RATE_LIMIT_US = 5000
+
 PROFILES = ("powersave", "balanced", "performance", "custom")
 
 DEFAULTS = {
@@ -110,7 +124,7 @@ DEFAULTS = {
     "power": {"leds": {}, "wifi_power_save": None, "cpus_online": {},
               "mem_sleep": None},
     # Chrome switches (applied at the next login, see pinebook-chrome-keys).
-    "chrome": {"gpu_raster": False, "zero_copy": False, "video_logging": False},
+    "chrome": {"gpu_raster": True, "zero_copy": False, "video_logging": False},
     # Temperature → maximum frequency: at or above each temperature (°C) the
     # cluster is held to that MHz. Off by default; the kernel's own trips
     # (70/75 °C passive, 95 °C critical) always stay in force.
@@ -135,6 +149,9 @@ THERMAL_PRESETS = {
                     "gpu": [[85, 600], [90, 400]]},
 }
 CHROME_FLAGS_FILE = STATE_DIR + "/chrome-flags.conf"
+# Made by pinebook-chrome-keys when Chrome's GPU process keeps crashing with
+# GPU rasterization on (or by hand); switching it on in the app removes it.
+NO_GPU_RASTER_FILE = STATE_DIR + "/no-gpu-raster"
 VIDEO_VMODULE = ("--vmodule=*/media/gpu/*=2,*/media/gpu/v4l2/*=3,"
                  "*/media/gpu/chromeos/*=2,*/media/mojo/services/*=1,*/media/filters/*=1")
 
@@ -232,8 +249,25 @@ def profile_limits(settings):
             "gpu_governor": "simple_ondemand", "gpu_max": clamp_to(gf, None)}
 
 
+def add_floors(settings, lim):
+    """Minimum frequencies to go with the limits of profile_limits()."""
+    saving = settings.get("profile") == "powersave"
+    pol = {p["id"]: p for p in policies()}
+    for name in STOCK:
+        if name == "gpu":
+            freqs, unit = gpu_freqs(), 1
+        else:
+            freqs = avail_freqs(pol[name]["path"]) if name in pol else []
+            unit = 1000     # cpufreq counts in kHz
+        if not freqs:
+            continue
+        floor = freqs[0] if saving else clamp_to(freqs, free_floor(name) // unit)
+        lim[name + "_min"] = min(floor, lim[name + "_max"] or floor)
+    return lim
+
+
 def apply_limits(settings):
-    lim = profile_limits(settings)
+    lim = add_floors(settings, profile_limits(settings))
     for p in policies():
         govs = (read(p["path"] + "/scaling_available_governors") or "").split()
         if lim["cpu_governor"] in govs:
@@ -241,12 +275,22 @@ def apply_limits(settings):
         mx = lim["%s_max" % p["id"]]
         if mx:
             write(p["path"] + "/scaling_max_freq", mx)
+        mn = lim.get("%s_min" % p["id"])
+        if mn:
+            write(p["path"] + "/scaling_min_freq", mn)
+        # One file per policy or one for all, depending on the driver.
+        for rate in (p["path"] + "/schedutil/rate_limit_us",
+                     CPUFREQ + "/schedutil/rate_limit_us"):
+            if os.path.exists(rate):
+                write(rate, SCHEDUTIL_RATE_LIMIT_US)
     if os.path.isdir(GPU_DEVFREQ):
         govs = (read(GPU_DEVFREQ + "/available_governors") or "").split()
         if lim["gpu_governor"] in govs:
             write(GPU_DEVFREQ + "/governor", lim["gpu_governor"])
         if lim["gpu_max"]:
             write(GPU_DEVFREQ + "/max_freq", lim["gpu_max"])
+        if lim.get("gpu_min"):
+            write(GPU_DEVFREQ + "/min_freq", lim["gpu_min"])
     log.info("Applied %s: %s", settings.get("profile"), lim)
     return lim
 
@@ -480,7 +524,7 @@ def load_settings():
         with open(SETTINGS_FILE) as f:
             saved = json.load(f)
     except (OSError, ValueError):
-        return s
+        saved = {}
     if saved.get("profile") in PROFILES:
         s["profile"] = saved["profile"]
     for k in s["custom"]:
@@ -496,6 +540,8 @@ def load_settings():
         for k in s[group]:
             if k in saved.get(group, {}):
                 s[group][k] = saved[group][k]
+    if os.path.exists(NO_GPU_RASTER_FILE):
+        s["chrome"]["gpu_raster"] = False
     return s
 
 
@@ -573,11 +619,11 @@ def write_chrome_flags(settings):
     if c.get("video_logging"):
         lines.append(VIDEO_VMODULE)
     os.makedirs(STATE_DIR, exist_ok=True)
-    if lines:
-        with open(CHROME_FLAGS_FILE, "w") as f:
-            f.write("\n".join(lines) + "\n")
-    elif os.path.exists(CHROME_FLAGS_FILE):
-        os.remove(CHROME_FLAGS_FILE)
+    if c.get("gpu_raster") and os.path.exists(NO_GPU_RASTER_FILE):
+        os.remove(NO_GPU_RASTER_FILE)
+    # Kept even when empty: without it pinebook-chrome-keys uses the defaults.
+    with open(CHROME_FLAGS_FILE, "w") as f:
+        f.write("".join(line + "\n" for line in lines))
 
 
 # --- Monitoring -------------------------------------------------------------
@@ -1220,7 +1266,7 @@ def settings_info():
     pol = {p["id"]: p for p in policies()}
     return {
         "settings": s,
-        "applied": profile_limits(s),
+        "applied": add_floors(s, profile_limits(s)),
         "profiles": PROFILES,
         "little_freqs": avail_freqs(pol["little"]["path"]) if "little" in pol else [],
         "big_freqs": avail_freqs(pol["big"]["path"]) if "big" in pol else [],

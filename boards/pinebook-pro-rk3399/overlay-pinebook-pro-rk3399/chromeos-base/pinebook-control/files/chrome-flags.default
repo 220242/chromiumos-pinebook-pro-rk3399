@@ -1,0 +1,2 @@
+# Chrome switches until some are chosen in the Pinebook app (Settings → Chrome).
+--enable-gpu-rasterization

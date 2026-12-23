@@ -71,6 +71,30 @@ block). The kernel has the driver and the image has its firmware
 USB-C video output is not expected to work until the boot script or the
 device tree turns it on.
 
+### Speed
+
+Settings that differ from the stock ChromiumOS ones, because of 4 GB of RAM, a
+slow card and slow cores. None of them has been measured on the laptop yet.
+
+- **Compressed memory (zram):** LZ4, which is much faster than zstd but packs less
+  tightly. ChromiumOS uses LZ4 too and recompresses idle pages with
+  zstd; Chromium builds switch to zstd for everything through a field trial
+  test configuration, which `chrome-flags.system` overrides.
+- **GPU rasterization:** Chrome's GPU list leaves it off here, so
+  `chrome-flags.default` switches it on, with greyscale text smoothing
+  (`--disable-lcd-text`). It switches itself off after three GPU crashes in ten
+  minutes ([USER_GUIDE.md](USER_GUIDE.md#when-something-goes-wrong)).
+- **Minimum frequencies:** 600 MHz (A53), 816 MHz (A72) and 400 MHz (GPU)
+  outside the power saving mode. They need the same voltage as the lowest
+  ones. The CPU governor may change the frequency every 5 ms instead of 10.
+- **Services that start only on request:** ModemManager, fwupd, p2p,
+  secagentd, traced, vtpmd and temp_logger (`UNUSED_JOBS` in the board's BSP
+  package).
+- **Card:** 256 KiB read-ahead, writing starts at 32 MiB of unsaved data, and
+  boot logs are copied less often (`pinebook-perf`, `pinebook-boot-logs`).
+- **Kernel:** sleeping-in-atomic checks, GPIO messages, CoreSight and LKDTM
+  are off. The hardening options stay on.
+
 ### Wi-Fi and Bluetooth
 
 Wi-Fi works with the firmware `brcmfmac43456-sdio.bin` (version 7.45.96.2)

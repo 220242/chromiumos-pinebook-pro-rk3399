@@ -148,7 +148,7 @@ the laptop itself.
 | *Мониторинг* (Monitor) | CPU frequency and load per core, the Mali-T860 GPU, temperatures, power draw, memory, and which programs use the GPU and the hardware video decoders (*Видеодекодер*). *Оверлей* opens a small window that stays on top of the others. |
 | *Питание* (Power) | Battery, a warning when the charge falls although the charger is in, charger (DC jack, or the USB-C power contract), a graph of the last 3 hours, the two LEDs, Wi-Fi power saving, *Только A53* (only the four small cores, to save power) or *Все ядра* (all cores), the sleep mode (s2idle or deep), and the PMIC RK808 power rails (read only: the kernel does not let them be changed). |
 | *Железо* (Hardware) | The laptop's devices with their drivers and firmware: storage, display, Wi-Fi and Bluetooth, sound, USB, sensors, the system version. |
-| *Настройки* (Settings) | *Режим работы* (operating mode): *Экономия* (power saving), *Сбалансированный* (balanced), *Производительность* (performance) or *Свой* (custom CPU and GPU limits), applied at once and after reboots. Google API keys. A temperature curve that lowers the CPU and GPU frequency step by step, and a limit for the big cores while charging. Chrome switches (GPU rasterization, zero copy, video logging), applied at the next login. Boot logs on or off. [Moving the system](INSTALL_TO_EMMC_NVME.md) to the eMMC or an NVMe SSD. Overclocking and undervolting. |
+| *Настройки* (Settings) | *Режим работы* (operating mode): *Экономия* (power saving), *Сбалансированный* (balanced), *Производительность* (performance) or *Свой* (custom CPU and GPU limits), applied at once and after reboots. Google API keys. A temperature curve that lowers the CPU and GPU frequency step by step, and a limit for the big cores while charging. Chrome switches (GPU rasterization, on by default; zero copy; video logging), applied at the next login. Boot logs on or off. [Moving the system](INSTALL_TO_EMMC_NVME.md) to the eMMC or an NVMe SSD. Overclocking and undervolting. |
 
 **Overclocking and undervolting** (*Разгон и андервольтинг*) take effect at
 the next boot: the app writes `pinebook-tune.scr` to EFI-SYSTEM, which
@@ -180,7 +180,8 @@ Logs end up on the card's EFI-SYSTEM drive, so they can be read on Windows.
 - **Every boot** writes `logs\boot-NNNN\` there, and on any FAT USB stick
   that is plugged in during the first five minutes; the last 10 boots are
   kept. `cmdline.txt`, `dmesg.txt`, `state.txt` and copies of the system logs
-  are updated every 5 seconds for two minutes, then every minute. To
+  are updated after about 15, 30, 60 and 120 seconds, then every 10 minutes and
+  at shutdown. To
   switch this off: *Настройки → Логи загрузки* in the app, or an empty file
   named `pinebook-nologs` in the root of EFI-SYSTEM.
 - **Everything at once:** in the shell (Ctrl+Alt+F2, `chronos` /
@@ -203,5 +204,7 @@ Then switch off, put the card in the PC and copy the `logs` folder.
 | The laptop boots the eMMC or SSD copy, but you want the card | Delete `pinebook-boot-emmc` (or `pinebook-boot-nvme`) from the card's EFI-SYSTEM. |
 | Google sign-in fails | Check the three lines of `google-api-keys.txt` and the two Google groups. `sudo pinebook-collect`, then `chrome-keys.txt` shows how many key lines Chrome got (3 when all is well). |
 | Video is slow or heats the laptop | `chrome://gpu`, *Video Acceleration Information*, should list *Decode h264* and *Decode vp9*. If it does not, run `sudo pinebook-collect` and send the logs. For YouTube, prefer AV1 for SD only: the RK3399 decodes AV1 on the CPU. |
+| Broken picture or a black screen after the login screen starts, or Chrome keeps restarting | Chrome draws pages on the GPU by default (GPU rasterization) and goes back to the CPU by itself after three GPU crashes in ten minutes. To do it by hand: clear *GPU rasterization* in the Pinebook app, or put an empty file `pinebook-no-gpu-raster` in the root of EFI-SYSTEM. |
+| The system feels slow | In the shell (Ctrl+Alt+F2), `pinebook-perf status` shows the memory, frequency and card settings in force; `sudo pinebook-perf bench` times the card, memory and CPU, to compare two images. |
 | Stuck at the boot logo, black screen, reboot loop | The boot logs on EFI-SYSTEM usually show why: send the newest `logs\boot-NNNN`. |
 | Nothing at all on the screen | A serial console shows U-Boot and the kernel: 1,500,000 baud, 3.3 V, on the headphone jack once the switch on the mainboard turns it into a serial port (see the [Pine64 wiki](https://wiki.pine64.org/wiki/Pinebook_Pro)). |

@@ -14,6 +14,20 @@ KEYWORDS="*"
 
 S="${WORKDIR}"
 
+# Services with nothing to do on this laptop, which only take memory and time
+# at boot. "manual" (an upstart override) keeps a job from starting by itself;
+# "sudo start JOB" and D-Bus activation still work. Nothing else in the image
+# waits for these jobs. The TPM services stay: signing in needs them.
+#  - modemmanager (and modemloggerd, which follows it): no cellular modem.
+#  - fwupd: no device here has firmware it can update.
+#  - p2p: shares system updates on the local network; this board gets none.
+#  - secagentd: security events for managed company devices.
+#  - traced (and traced_probes, which follows it): Perfetto system traces.
+#  - vtpmd: a virtual TPM for virtual machines; without a TPM it exits and
+#    restarts over and over.
+#  - temp_logger: wakes up every minute to log what the Pinebook app shows.
+UNUSED_JOBS="modemmanager fwupd p2p secagentd traced vtpmd temp_logger"
+
 # U-Boot only goes into the board sysroot (/build/<board>/firmware), where
 # install-u-boot.sh picks it up; it is not part of the rootfs.
 DEPEND="sys-boot/pinebook-pro-u-boot"
@@ -68,4 +82,15 @@ src_install() {
 	# The codec drivers before Chrome looks for them (hardware video decoding).
 	insinto /etc/init
 	doins "${FILESDIR}/pinebook-codecs.conf"
+
+	# Memory, disk cache and read-ahead settings.
+	dosbin "${FILESDIR}/pinebook-perf"
+	doins "${FILESDIR}/pinebook-perf.conf"
+	local job
+	for job in ${UNUSED_JOBS}; do
+		newins - "${job}.override" <<-EOF
+			# Not needed on the Pinebook Pro (chromeos-bsp-pinebook-pro-rk3399).
+			manual
+		EOF
+	done
 }

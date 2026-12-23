@@ -180,8 +180,9 @@ function renderSettings() {
   fillSelect("cpu_governor", info.cpu_governors, (x) => x, c.cpu_governor);
   fillSelect("gpu_governor", info.gpu_governors, (x) => x, c.gpu_governor);
   const a = info.applied;
-  $("applied").textContent = `Сейчас: A53 до ${mhz(a.little_max)}, A72 до ${mhz(a.big_max)}, ` +
-    `${a.cpu_governor}; GPU до ${ghzHz(a.gpu_max)}, ${a.gpu_governor}.`;
+  $("applied").textContent = `Сейчас: A53 ${mhz(a.little_min)}–${mhz(a.little_max)}, ` +
+    `A72 ${mhz(a.big_min)}–${mhz(a.big_max)}, ${a.cpu_governor}; ` +
+    `GPU ${ghzHz(a.gpu_min)}–${ghzHz(a.gpu_max)}, ${a.gpu_governor}.`;
 
   renderThermal(s.thermal);
   const ch = s.chrome || {};

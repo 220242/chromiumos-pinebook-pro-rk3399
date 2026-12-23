@@ -42,6 +42,11 @@ Built and in the image, waiting for a test on the laptop:
   ([WAYDROID.md](WAYDROID.md#what-was-checked)). `lxc-7.0.0-r2` fixes that;
   waiting for a test.
 
+- **Speed:** LZ4 instead of zstd for compressed memory, GPU rasterization,
+  higher minimum frequencies, unneeded services off, less card I/O and no
+  kernel debugging checks ([HARDWARE.md](HARDWARE.md#speed)). Waiting for a
+  build and a test.
+
 ## Next
 
 Proposed, not decided yet:
