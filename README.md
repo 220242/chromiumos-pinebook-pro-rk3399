@@ -12,13 +12,13 @@ laptop) is not touched until you move the system there yourself.
 ## Status
 
 Test image, built from this repository on a Windows PC (WSL2) and run on a
-Pinebook Pro from microSD. State on 2026-10-14; the full list per component
+Pinebook Pro from microSD. State on 2026-10-16; the full list per component
 is in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 | | |
 |---|---|
-| **Works on the laptop** | Boot from microSD (through Manjaro's U-Boot on the eMMC); login screen, Guest mode and Google accounts (with your own Google API keys); display and GPU (Panfrost on the Mali-T860); keyboard, touchpad, lid switch, power button; Wi-Fi; the Bluetooth adapter is detected; the stateful partition grows to the card's size; the Pinebook app; VP9 video (decoded on the CPU) |
-| **In progress** | Chrome built from source with H.264, AAC and the other proprietary codecs, for YouTube live streams (the prebuilt Chromium has none of them); hardware video decoding (Chrome still decodes on the CPU); Android: setup downloads it, the fix for starting its container is waiting for a test |
+| **Works on the laptop** | Boot from microSD (through Manjaro's U-Boot on the eMMC); login screen, Guest mode and Google accounts (with your own Google API keys); display and GPU (Panfrost on the Mali-T860); keyboard, touchpad, lid switch, power button; Wi-Fi; the Bluetooth adapter is detected; the stateful partition grows to the card's size; the Pinebook app; Chrome built from source with H.264, AAC and the other proprietary codecs; hardware decoding of H.264 and VP9 |
+| **In progress** | Hardware decoding on every boot (on some boots Chrome started before the decoder drivers; the fix waits for a test); Mesa 26.2.5 (in the image, not confirmed yet); Android: setup downloads it, the second fix for starting its container waits for a test |
 | **Built in, not confirmed yet** | The card's own U-Boot, for a laptop without a boot loader on the eMMC; sound (CRAS finds the speakers, headphones and microphone); Linux (Crostini: `/dev/kvm` is there, not started yet); moving the system to the eMMC or an NVMe SSD (tested on disk images only); webcam |
 | **Not checked** | Suspend and resume, brightness and volume keys; USB-C display output, which is not expected to work yet ([display notes](docs/HARDWARE.md#display-and-gpu)) |
 
@@ -29,7 +29,7 @@ is in [docs/HARDWARE.md](docs/HARDWARE.md).
    [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md)). The first build takes
    many hours, mostly for Chrome.
 2. **Write it to a microSD card** of 64 GB or more with balenaEtcher, Rufus
-   or `build/linux/flash-microsd.sh`. The image file is about 7.9 GB; it fits
+   or `build/linux/flash-microsd.sh`. The image file is about 9 GB; it fits
    a 16 GB card, but on cards of 32 GB and less the partition for your data
    stays at 5 GB.
 3. **Boot the laptop** with the card in. The first boot grows the system

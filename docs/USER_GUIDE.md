@@ -18,7 +18,7 @@ which the test image's own tools take (see
 
 - **Windows:** [balenaEtcher](https://etcher.balena.io/) or
   [Rufus](https://rufus.ie/) with the image file
-  `chromiumos-pinebook-pro-rk3399-test.bin` (about 7.9 GB).
+  `chromiumos-pinebook-pro-rk3399-test.bin` (about 9 GB).
 - **Linux:** `build/linux/flash-microsd.sh /dev/sdX` (it asks you to type the
   device name before writing), or `dd`.
 
@@ -146,9 +146,9 @@ the laptop itself.
 | Tab | What is there |
 |-----|---------------|
 | *Мониторинг* (Monitor) | CPU frequency and load per core, the Mali-T860 GPU, temperatures, power draw, memory, and which programs use the GPU and the hardware video decoders (*Видеодекодер*). *Оверлей* opens a small window that stays on top of the others. |
-| *Питание* (Power) | Battery, charger (DC jack, or the USB-C power contract), a graph of the last 3 hours, the two LEDs, Wi-Fi power saving, *Только A53* (only the four small cores, to save power) or *Все ядра* (all cores), the sleep mode (s2idle or deep), and the PMIC RK808 power rails (read only: the kernel does not let them be changed). |
+| *Питание* (Power) | Battery, a warning when the charge falls although the charger is in, charger (DC jack, or the USB-C power contract), a graph of the last 3 hours, the two LEDs, Wi-Fi power saving, *Только A53* (only the four small cores, to save power) or *Все ядра* (all cores), the sleep mode (s2idle or deep), and the PMIC RK808 power rails (read only: the kernel does not let them be changed). |
 | *Железо* (Hardware) | The laptop's devices with their drivers and firmware: storage, display, Wi-Fi and Bluetooth, sound, USB, sensors, the system version. |
-| *Настройки* (Settings) | *Режим работы* (operating mode): *Экономия* (power saving), *Сбалансированный* (balanced), *Производительность* (performance) or *Свой* (custom CPU and GPU limits), applied at once and after reboots. Google API keys. Boot logs on or off. [Moving the system](INSTALL_TO_EMMC_NVME.md) to the eMMC or an NVMe SSD. Overclocking and undervolting. |
+| *Настройки* (Settings) | *Режим работы* (operating mode): *Экономия* (power saving), *Сбалансированный* (balanced), *Производительность* (performance) or *Свой* (custom CPU and GPU limits), applied at once and after reboots. Google API keys. A temperature curve that lowers the CPU and GPU frequency step by step, and a limit for the big cores while charging. Chrome switches (GPU rasterization, zero copy, video logging), applied at the next login. Boot logs on or off. [Moving the system](INSTALL_TO_EMMC_NVME.md) to the eMMC or an NVMe SSD. Overclocking and undervolting. |
 
 **Overclocking and undervolting** (*Разгон и андервольтинг*) take effect at
 the next boot: the app writes `pinebook-tune.scr` to EFI-SYSTEM, which
@@ -167,7 +167,7 @@ values.
 
 - **Android:** the **Android** app in the launcher sets up Waydroid on first
   use (a partition at the end of the card and a 1 GB download). See
-  [WAYDROID.md](WAYDROID.md); on the laptop it does not start yet.
+  [WAYDROID.md](WAYDROID.md); on the laptop it has not started yet, the latest fix waits for a test.
 - **Linux (Crostini):** *Settings → About ChromeOS → Developers → Linux
   development environment*, signed in with a Google account (not as a guest).
   The image has it and `/dev/kvm` exists, but it has not been tried on the
@@ -180,13 +180,14 @@ Logs end up on the card's EFI-SYSTEM drive, so they can be read on Windows.
 - **Every boot** writes `logs\boot-NNNN\` there, and on any FAT USB stick
   that is plugged in during the first five minutes; the last 10 boots are
   kept. `cmdline.txt`, `dmesg.txt`, `state.txt` and copies of the system logs
-  are updated every second for five minutes, then every 30 seconds. To
+  are updated every 5 seconds for two minutes, then every minute. To
   switch this off: *Настройки → Логи загрузки* in the app, or an empty file
   named `pinebook-nologs` in the root of EFI-SYSTEM.
 - **Everything at once:** in the shell (Ctrl+Alt+F2, `chronos` /
   `test0000`), run `sudo pinebook-collect`. It saves hardware state, the
-  system and Chrome logs to `logs\collect-<date>-<time>\` on EFI-SYSTEM (or to
-  `/var/log/pinebook-collect/` when no FAT disk is mounted).
+  system, Chrome and Android logs to `logs\collect-<date>-<time>\` on EFI-SYSTEM (or to
+  `/var/log/pinebook-collect/` when there is no room). It works with the boot
+  logs switched off, too.
 - **Moving the system:** `logs\migrate.log`.
 - **Android:** `/var/log/pinebook-android.log`, also shown on the Android
   page.
@@ -201,6 +202,6 @@ Then switch off, put the card in the PC and copy the `logs` folder.
 | No boot after changing *Разгон и андервольтинг* | Delete `pinebook-tune.scr` from EFI-SYSTEM. |
 | The laptop boots the eMMC or SSD copy, but you want the card | Delete `pinebook-boot-emmc` (or `pinebook-boot-nvme`) from the card's EFI-SYSTEM. |
 | Google sign-in fails | Check the three lines of `google-api-keys.txt` and the two Google groups. `sudo pinebook-collect`, then `chrome-keys.txt` shows how many key lines Chrome got (3 when all is well). |
-| A video does not play | Live streams on YouTube need H.264 and AAC, which the current image's Chromium lacks; a Chrome built from source with them is in progress. Other videos play, decoded on the CPU. |
+| Video is slow or heats the laptop | `chrome://gpu`, *Video Acceleration Information*, should list *Decode h264* and *Decode vp9*. If it does not, run `sudo pinebook-collect` and send the logs. For YouTube, prefer AV1 for SD only: the RK3399 decodes AV1 on the CPU. |
 | Stuck at the boot logo, black screen, reboot loop | The boot logs on EFI-SYSTEM usually show why: send the newest `logs\boot-NNNN`. |
 | Nothing at all on the screen | A serial console shows U-Boot and the kernel: 1,500,000 baud, 3.3 V, on the headphone jack once the switch on the mainboard turns it into a serial port (see the [Pine64 wiki](https://wiki.pine64.org/wiki/Pinebook_Pro)). |

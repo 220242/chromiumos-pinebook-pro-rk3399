@@ -33,15 +33,14 @@ Built and in the image, waiting for a test on the laptop:
 
 ## In progress
 
-- **Chrome from source** with H.264, AAC and the other proprietary codecs, so
-  YouTube live streams play (the owner's decision of 2026-10-13). It is
-  compiling on the project's PC: 28,000 of 78,000 steps on 2026-10-13 at
-  23:00 UTC, slowed by the laptop CPU throttling to about 1.3 GHz.
-- **Hardware video decoding:** the decoders and the minigbm backend are in
-  place, but Chrome still decodes on the CPU. The latest image logs how
-  Chrome chooses a decoder; a log from a video played for a minute will
-  show the next step.
-- **Android:** after the owner's test of the container fix.
+- **Hardware video decoding on every boot:** decoding worked on 2026-10-15.
+  On some boots Chrome started before the decoder drivers and stayed on the
+  CPU; `pinebook-codecs` now loads them first. Waiting for a test.
+- **Mesa 26.2.5** instead of 23.3: in the image since 2026-10-15, waiting for a
+  test. The previous image is kept as `previous-…bin`.
+- **Android:** the ChromiumOS kernel refused LXC's mounts
+  ([WAYDROID.md](WAYDROID.md#what-was-checked)). `lxc-7.0.0-r2` fixes that;
+  waiting for a test.
 
 ## Next
 
@@ -58,9 +57,9 @@ Proposed, not decided yet:
    but the 6.6 device tree leaves the DisplayPort block (`cdn-dp`) disabled;
    enabling it at boot, the way `boot.scr` already fixes the GPU node, is
    the likely first step.
-5. **A newer Mesa:** the image has Mesa 23.3; a newer one would bring 3D
-   fixes (not codecs or video decoding), at the risk of breaking how the
-   desktop draws. A separate step with its own test.
+5. **An image for everyday use:** the test image has the developer tools, a
+   known password for `chronos` and SSH. A `dev` or `base` image without them
+   would be smaller and safer.
 
 Limits of the current kernel, worth knowing before planning:
 
