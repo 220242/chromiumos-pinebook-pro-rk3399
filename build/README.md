@@ -53,8 +53,8 @@ stages to run only those, in the order given.
 | `board`    | `setup_board --board=<board>`. |
 | `packages` | `cros build-packages --board=<board>`. |
 | `image`    | `cros build-image --board=<board> --no-enable-rootfs-verification <type>`, then `export`. |
-| `export`   | Copies the last built image to `OUTPUT_DIR/images/`, writes U-Boot at sector 64 and copies `boot.scr` and `pinebook-collect.sh` to EFI-SYSTEM (`boards/pinebook-pro-rk3399/install-u-boot.sh`), and writes a `.sha256`. The image is prepared on the Linux file system and copied out once. |
-| `patch`    | Rebuilds the packages in `PATCH_PACKAGES` (`emerge-<board> --usepkg`), installs them into the root file system of the last built image as `build_image` would, relabels it for SELinux, keeps the image's `/etc/lsb-release`, then runs `export`. |
+| `export`   | Copies the last built image to `OUTPUT_DIR/images/`, writes U-Boot at sector 64 and copies `boot.scr` and `pinebook-collect.sh` to EFI-SYSTEM (`boards/pinebook-pro-rk3399/install-u-boot.sh`), and writes a `.sha256`. The image is prepared on the Linux file system, copied out as `<image>.partial`, checked, and only then renamed, so a failed copy leaves the previous image alone. While it copies, the output drive needs room for both images (about 9 GB more). |
+| `patch`    | Rebuilds the packages in `PATCH_PACKAGES` (`emerge-<board> --usepkg`), installs them into the root file system of the last built image as `build_image` would (without debug symbols), relabels it for SELinux, keeps the image's `/etc/lsb-release`, then runs `export`. |
 
 The image is always built with rootfs verification off: there is no verified
 boot on this board and the boot script mounts ROOT-A read-only by PARTUUID.
