@@ -141,7 +141,9 @@ VIDEO_VMODULE = ("--vmodule=*/media/gpu/*=2,*/media/gpu/v4l2/*=3,"
 
 def read(path, default=None):
     try:
-        with open(path) as f:
+        # Names from the kernel (programs, USB devices) need not be UTF-8:
+        # comm is cut at 15 bytes, maybe in the middle of a letter.
+        with open(path, errors="replace") as f:
             return f.read().strip()
     except OSError:
         return default
@@ -325,14 +327,23 @@ class EspMount:
             raise RuntimeError("EFI-SYSTEM partition not found")
         os.makedirs(RUN, exist_ok=True)
         self.dir = tempfile.mkdtemp(dir=RUN, prefix="esp.")
-        subprocess.run(["mount", "-t", "vfat", "-o",
-                        "nosuid,nodev,noexec,umask=0022", self.dev, self.dir],
-                       check=True, capture_output=True)
+        try:
+            subprocess.run(["mount", "-t", "vfat", "-o",
+                            "nosuid,nodev,noexec,umask=0022", self.dev, self.dir],
+                           check=True, capture_output=True)
+        except BaseException:
+            os.rmdir(self.dir)
+            raise
         return self.dir
 
     def __exit__(self, *exc):
-        subprocess.run(["umount", self.dir], capture_output=True)
-        os.rmdir(self.dir)
+        if subprocess.run(["umount", self.dir], capture_output=True).returncode:
+            # Still busy: detach it, what was written is synced already.
+            subprocess.run(["umount", "-l", self.dir], capture_output=True)
+        try:
+            os.rmdir(self.dir)
+        except OSError as e:
+            log.warning("rmdir %s: %s", self.dir, e)
 
 
 def tune_is_stock(tune):
@@ -582,6 +593,7 @@ class Monitor:
         self.prev = None
         self.load = {}
         self.battery_hist = []
+        self.battery_status = None  # what battery_hist was measured in
         self.history = []
         self.ticks = 0
         self.levels = {}            # thermal curve step per cluster
@@ -709,6 +721,10 @@ class Monitor:
         with self.lock:
             self.load = load
             bat = battery()
+            if bat.get("status") != self.battery_status:
+                # Charging and discharging must not be averaged together.
+                self.battery_status = bat.get("status")
+                self.battery_hist = []
             if bat.get("charge_uah") is not None:
                 self.battery_hist.append((time.time(), bat["charge_uah"],
                                           bat.get("voltage_v") or 3.8))
@@ -1272,7 +1288,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_json(migrate_info())
         if path == "/api/history":
             with MONITOR.lock:
-                return self.send_json(list(MONITOR.history))
+                history = list(MONITOR.history)
+            return self.send_json(history)
         if path == "/":
             path = "/index.html"
         name = os.path.basename(path)
@@ -1296,9 +1313,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(min(n, 65536)) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("not a JSON object")
             old = load_settings()
             new = validate(body)
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, AttributeError) as e:
             return self.send_json({"error": "bad request: %s" % e}, 400)
         save_settings(new)
         applied = apply_limits(new)
@@ -1344,6 +1363,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("not a JSON object")
         except ValueError as e:
             return self.send_json({"error": "bad request: %s" % e}, 400)
         if body.get("reboot"):
