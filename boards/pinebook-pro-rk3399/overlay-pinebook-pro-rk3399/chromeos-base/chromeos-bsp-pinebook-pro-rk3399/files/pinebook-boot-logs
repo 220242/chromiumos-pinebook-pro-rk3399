@@ -30,13 +30,20 @@ collect() { # collect DIR: snapshot the logs into DIR
 }
 
 log_to() { # log_to MOUNTPOINT: keep writing this boot's logs there
-	local logs=$1/logs n out start
+	local logs=$1/logs n=0 d last out start
 	mkdir -p "${logs}" || return
-	n=$(( $(cat "${logs}/last-boot" 2>/dev/null || echo 0) + 1 ))
+	# One more than last-boot and every boot-NNNN there is: last-boot can be
+	# lost or empty after a power cut, and a restart at 0001 would sort first
+	# and be removed below as the oldest boot.
+	for d in "$(cat "${logs}/last-boot" 2>/dev/null)" "${logs}"/boot-*; do
+		last=${d##*/boot-}
+		[[ ${last} =~ ^[0-9]{1,9}$ ]] && (( 10#${last} > n )) && n=$(( 10#${last} ))
+	done
+	n=$(( n + 1 ))
 	echo "${n}" > "${logs}/last-boot"
 	out=$(printf '%s/boot-%04d' "${logs}" "${n}")
 	mkdir -p "${out}"
-	ls -d "${logs}"/boot-* | head -n -10 | xargs -r rm -rf
+	ls -d "${logs}"/boot-* | sort -V | head -n -10 | xargs -r rm -rf
 	cat /proc/cmdline > "${out}/cmdline.txt"
 	sync -f "${logs}/last-boot"
 	# Upstart stops this job when a reboot starts: save one last snapshot.
@@ -51,15 +58,19 @@ log_to() { # log_to MOUNTPOINT: keep writing this boot's logs there
 	done
 }
 
+declare -A skip # volumes not to try again while they stay plugged in
+
 mount_and_log() { # mount_and_log DEVICE NAME
 	local mnt=/run/pinebook-boot-logs/$2
+	[[ -n ${skip[$1]} ]] && return
 	mkdir -p "${mnt}"
 	mountpoint -q "${mnt}" && return
-	mount -t vfat -o rw,noatime,umask=022 "$1" "${mnt}" || return
+	mount -t vfat -o rw,noatime,umask=022 "$1" "${mnt}" || { skip[$1]=1; return; }
 	# The Pinebook app (or anyone, from any computer) turns the logs off by
 	# creating pinebook-nologs in the root of the FAT volume.
 	if [[ -e ${mnt}/pinebook-nologs ]]; then
 		umount "${mnt}"
+		skip[$1]=1
 		return
 	fi
 	log_to "${mnt}" &
@@ -86,6 +97,9 @@ trap 'kill -TERM $(jobs -p) 2>/dev/null; wait; exit 0' TERM
 # FAT USB drives, including ones plugged in later during the first minutes.
 start=$(date +%s)
 while (( $(date +%s) - start < 300 )); do
+	for dev in "${!skip[@]}"; do
+		[[ -b ${dev} ]] || unset "skip[${dev}]"
+	done
 	for dev in /dev/sd[a-z] /dev/sd[a-z][0-9]*; do
 		[[ -b ${dev} ]] || continue
 		[[ $(blkid -o value -s TYPE "${dev}" 2>/dev/null) == vfat ]] || continue

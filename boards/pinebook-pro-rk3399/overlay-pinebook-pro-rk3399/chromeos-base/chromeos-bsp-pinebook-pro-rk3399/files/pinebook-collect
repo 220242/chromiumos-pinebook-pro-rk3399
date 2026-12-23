@@ -48,21 +48,42 @@ run cpufreq     sh -c 'grep . /sys/devices/system/cpu/cpufreq/policy*/scaling_* 
 run vm          sh -c 'ls -l /dev/kvm /dev/vhost-vsock; initctl status vm_concierge; ls -la /run/imageloader /var/cache/dlc-images 2>/dev/null'
 run chrome-keys sh -c 'crossystem cros_debug; echo; grep -c "^GOOGLE_" /etc/chrome_dev.conf; grep " /etc/chrome_dev.conf " /proc/mounts; for p in $(pgrep -x chrome | head -1); do tr "\0" "\n" < /proc/$p/environ | grep -c ^GOOGLE_; done; grep pinebook-chrome-keys /var/log/messages | tail -5'
 run selinux     sh -c 'getenforce 2>/dev/null; grep -c "avc:  denied" /var/log/messages 2>/dev/null'
+run android     sh -c 'initctl status pinebook-android; ls -la /var/lib/waydroid /var/lib/waydroid/images /var/lib/waydroid/lxc/waydroid; cat /var/lib/waydroid/waydroid.cfg /var/lib/waydroid/lxc/waydroid/config*; grep . /sys/fs/cgroup/cpuset/cgroup.clone_children /sys/fs/cgroup/cpuset/cpuset.cpus; lxc-info -P /var/lib/waydroid/lxc -n waydroid'
+run android-net sh -c 'ip rule; ip route show table all; iptables -S; iptables -t nat -S'
+run denials     sh -c 'dmesg | grep -E "Chromium OS LSM|LoadPin|avc: +denied"; grep -E "avc: +denied" /var/log/messages | tail -50'
+mkdir -p run_log && cp /run/*.log run_log/ 2>/dev/null
 mkdir -p var_log
+cp /var/log/pinebook-android.log* /var/lib/waydroid/waydroid.log var_log/ 2>/dev/null
 cp -r /var/log/messages /var/log/net.log /var/log/ui /var/log/chrome /var/log/power_manager \
 	/var/log/upstart.log /var/log/boot.log /var/log/bootstat var_log/ 2>/dev/null
 ls -la /var/spool/crash /home/chronos/crash > crash-list.txt 2>&1
 mkdir -p user_log && cp /home/chronos/u-*/log/chrome* user_log/ 2>/dev/null
 
+# With the boot logs switched off nothing has EFI-SYSTEM mounted.
+esp=/run/pinebook-boot-logs/esp
+mounted=
+if ! mountpoint -q "${esp}"; then
+	disk=$(rootdev -s -d)
+	[[ ${disk} == *[0-9] ]] && disk+=p
+	mkdir -p "${esp}"
+	mount -t vfat -o rw,noatime,umask=022 "${disk}12" "${esp}" && mounted=1
+fi
+
 saved=0
 for mnt in /run/pinebook-boot-logs/*/; do
-	[[ -d ${mnt} ]] || continue
+	mountpoint -q "${mnt}" || continue
 	out=${mnt}logs/collect-${stamp}
-	mkdir -p "${out}" && cp -r "${tmp}"/. "${out}/" && sync -f "${out}" && {
+	if mkdir -p "${out}" && cp -r "${tmp}"/. "${out}/" && sync -f "${out}"; then
 		echo "Saved: ${out}"
 		saved=1
-	}
+	else
+		echo "Could not save to ${mnt} (full?)"
+		rm -rf "${out}"
+	fi
 done
+if [[ -n ${mounted} ]]; then
+	umount "${esp}"
+fi
 if (( ! saved )); then
 	mkdir -p /var/log/pinebook-collect
 	cp -r "${tmp}" "/var/log/pinebook-collect/${stamp}"
