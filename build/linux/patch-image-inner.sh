@@ -25,7 +25,8 @@ echo ">>> Installing into the image: $*"
 # does, via doappid) would drop them, so keep the image's copy.
 lsb=${root}/etc/lsb-release
 sudo cp -a "${lsb}" /tmp/pinebook-patch-lsb-release
-sudo "emerge-${board}" --root="${root}" --root-deps=rdeps --usepkgonly \
+# Like build_image, leave out debug symbols: the kernel's alone are 600 MB.
+sudo env INSTALL_MASK="/usr/lib/debug" "emerge-${board}" --root="${root}" --root-deps=rdeps --usepkgonly \
 	--nodeps --oneshot --jobs=4 "$@"
 sudo cp -a /tmp/pinebook-patch-lsb-release "${lsb}"
 sudo rm -f /tmp/pinebook-patch-lsb-release

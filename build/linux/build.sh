@@ -40,17 +40,20 @@ info "Board: ${BOARD}, image type: ${IMAGE_TYPE}, stages: ${stages[*]}"
 
 stage_overlay() {
   if [[ -d "${OVERLAY_SRC}" ]]; then
-    # A checkout made on Windows can turn LF into CRLF, which breaks
-    # profile.bashrc and the ebuilds in every package build.
-    local crlf
-    crlf="$(grep -rlI $'\r' "${OVERLAY_SRC}" || true)"
-    [[ -z "${crlf}" ]] || die "CRLF line endings in the overlay (re-checkout with LF):"$'\n'"${crlf}"
     # Copied, not symlinked: the chroot only sees files inside the checkout.
     info "Copying ${OVERLAY_SRC} -> ${OVERLAY_DST}"
     run mkdir -p "${OVERLAY_DST}"
     # Files portage creates there (e.g. a Manifest) are root-owned, so copy no
     # owner, group, permissions or times, and compare by content instead.
     run rsync -rlD --checksum --delete "${OVERLAY_SRC}/" "${OVERLAY_DST}/"
+    # A checkout made on Windows can turn LF into CRLF, which breaks
+    # profile.bashrc and the ebuilds in every package build. Look in the copy:
+    # on a Windows drive grep can fail with "Cannot allocate memory".
+    local crlf rc=0 checked="${OVERLAY_DST}"
+    [[ "${DRY_RUN}" != "1" ]] || checked="${OVERLAY_SRC}"
+    crlf="$(grep -rlI $'\r' "${checked}")" || rc=$?
+    (( rc <= 1 )) || die "Could not check ${checked} for CRLF line endings"
+    [[ -z "${crlf}" ]] || die "CRLF line endings in the overlay (re-checkout with LF, then run the overlay stage again):"$'\n'"${crlf}"
   elif [[ -d "${OVERLAY_DST}" ]]; then
     warn "No overlay in this repo; using the one already in ${OVERLAY_DST}"
   else
@@ -78,8 +81,28 @@ stage_image() {
   stage_export
 }
 
+# copy_out SRC DST SHA256: copy SRC to DST, replacing DST only once the copy is
+# complete and has that checksum. Writing a large file to a Windows drive from
+# WSL can fail with "Cannot allocate memory", so try a few times.
+copy_out() {
+  local src=$1 dst=$2 sum=$3 partial="$2.partial" try
+  for try in 1 2 3; do
+    if run cp "${src}" "${partial}"; then
+      [[ "${DRY_RUN}" != "1" ]] || return 0
+      info "Checking the copy"
+      if [[ "$(sha256sum "${partial}" | cut -d' ' -f1)" == "${sum}" ]]; then
+        run mv -f "${partial}" "${dst}"
+        return
+      fi
+    fi
+    warn "Copying to ${dst} failed (try ${try} of 3)"
+    (( try == 3 )) || sleep 10
+  done
+  return 1
+}
+
 stage_export() {
-  local src dst tmp
+  local src dst tmp sum=""
   src="$(image_path)"
   dst="${OUTPUT_DIR}/images/chromiumos-${BOARD}-${IMAGE_TYPE}.bin"
   if [[ "${DRY_RUN}" != "1" ]]; then
@@ -98,9 +121,13 @@ stage_export() {
     run env CHROMIUMOS_ROOT="${CHROMIUMOS_ROOT}" bash "${install_loader}" "${tmp}"
   fi
   if [[ "${DRY_RUN}" != "1" ]]; then
-    echo "$(sha256sum "${tmp}" | cut -d' ' -f1)  $(basename "${dst}")" > "${dst}.sha256"
+    sum="$(sha256sum "${tmp}" | cut -d' ' -f1)"
   fi
-  run cp "${tmp}" "${dst}"
+  copy_out "${tmp}" "${dst}" "${sum}" \
+    || die "Could not copy the image to ${dst}; what was there is unchanged. The finished image is ${tmp}, the incomplete copy is ${dst}.partial"
+  if [[ "${DRY_RUN}" != "1" ]]; then
+    echo "${sum}  $(basename "${dst}")" > "${dst}.sha256"
+  fi
   run rm -f "${tmp}"
   ok "Image: ${dst}"
   info "Next: build/linux/flash-microsd.sh /dev/sdX ${dst}"
