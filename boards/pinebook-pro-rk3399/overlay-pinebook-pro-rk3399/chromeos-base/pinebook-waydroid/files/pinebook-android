@@ -101,6 +101,7 @@ API_HEADER = "X-Android-Launcher"
 MAX_APK = 4 << 30
 
 READY_RE = re.compile(r"Android with user \d+ is ready")
+DENIAL_RE = re.compile(r"Chromium OS LSM: .*(prohibited|denied|sb_mount)|avc: +denied")
 PROGRESS_RE = re.compile(r"\[Downloading\]\s+([\d.]+) MB/([\d.]+) MB")
 
 log = logging.getLogger("pinebook-android")
@@ -389,8 +390,12 @@ def ext4_label(device_path, offset=0):
 
 def run(cmd, check=True, timeout=None, **kw):
     log.info("$ %s", " ".join(cmd))
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, timeout=timeout, **kw)
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, errors="replace", timeout=timeout, **kw)
+    except subprocess.TimeoutExpired as e:
+        raise Failure("command_failed",
+                      f"{' '.join(cmd)} did not finish in {timeout} s") from e
     out = p.stdout.strip()
     if out:
         for line in out.splitlines()[-30:]:
@@ -750,6 +755,21 @@ def log_waydroid_tail(lines=80):
         for line in text:
             log.info("| %s", line.rstrip("\n"))
         log.info("--- end of waydroid.log ---")
+    log_kernel_denials()
+
+
+def log_kernel_denials(lines=20):
+    """Copies what the kernel's security modules refused (ChromiumOS's LSM,
+    SELinux) into the log: tools only report a bare ELOOP or EACCES."""
+    try:
+        out = subprocess.run(["dmesg"], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True,
+                             errors="replace", timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    found = [l for l in out.splitlines() if DENIAL_RE.search(l)]
+    for line in found[-lines:]:
+        log.info("kernel: %s", line)
 
 
 def write_file(path, data, mode=0o644):
@@ -968,7 +988,10 @@ class Android:
             self.set_step("boot")
             self.start_session()
         if not self.ready.wait(timeout=900):
-            raise Failure("boot_timeout", "\n".join(self.session_output))
+            detail = "\n".join(self.session_output)
+            # Or the page would say "starting" for ever, with no way out.
+            self.do_stop()
+            raise Failure("boot_timeout", detail)
         if self.session.poll() is not None:
             raise Failure("session_failed", "\n".join(self.session_output))
         if package:
@@ -1041,12 +1064,14 @@ class Android:
             line = raw.decode("utf-8", "replace").rstrip()
             self.session_output.append(line)
             log.info("[session] %s", line)
-            if READY_RE.search(line):
+            if READY_RE.search(line) and proc is self.session:
                 self.ready.set()
         code = proc.wait()
         log.info("Android session ended (exit status %s)", code)
         # Wake anyone waiting for the boot; they see the session is gone.
-        self.ready.set()
+        # Not when a newer session has started meanwhile.
+        if proc is self.session:
+            self.ready.set()
 
     def pipe_to_log(self, proc, name):
         for raw in proc.stdout:
@@ -1055,37 +1080,50 @@ class Android:
 
     # -- stop -------------------------------------------------------------
 
-    def do_stop(self):
+    def do_stop(self, stop_timeout=60, exit_timeout=30, term_timeout=10):
         session = self.session
         if session and session.poll() is None:
-            run_user([WAYDROID, "session", "stop"], timeout=60, check=False)
             try:
-                session.wait(timeout=30)
+                run_user([WAYDROID, "session", "stop"], timeout=stop_timeout,
+                         check=False)
+            except Failure as e:
+                log.warning("%s; ending the session", e)
+                exit_timeout = 0
+            try:
+                session.wait(timeout=exit_timeout)
             except subprocess.TimeoutExpired:
                 session.terminate()
-                session.wait(timeout=10)
+                try:
+                    session.wait(timeout=term_timeout)
+                except subprocess.TimeoutExpired:
+                    session.kill()
         self.ready.clear()
         return None
 
     def shutdown(self):
-        """Stops everything (logout or shutdown); the job may be killed soon."""
+        """Stops everything (logout or shutdown). Upstart kills the job 30 s
+        after asking it to stop (kill timeout), so the waits here add up to
+        less, and the partition is always unmounted."""
         self.stopping = True
         log.info("Shutting down")
         with self.lock:
             self.busy = "stop"
         try:
-            self.do_stop()
+            self.do_stop(stop_timeout=10, exit_timeout=3, term_timeout=2)
         except Exception:  # pylint: disable=broad-except
             log.exception("stopping Android")
-        for proc in (self.container, self.bus):
+        for proc, timeout in ((self.container, 6), (self.bus, 1)):
             if proc and proc.poll() is None:
                 proc.terminate()
                 try:
-                    proc.wait(timeout=15)
+                    proc.wait(timeout=timeout)
                 except subprocess.TimeoutExpired:
                     proc.kill()
         if is_mounted(WORK):
-            run(["umount", "-l", WORK], check=False, timeout=60)
+            try:
+                run(["umount", "-l", WORK], check=False, timeout=5)
+            except Failure as e:
+                log.error("%s", e)
 
     # -- apps -------------------------------------------------------------
 
