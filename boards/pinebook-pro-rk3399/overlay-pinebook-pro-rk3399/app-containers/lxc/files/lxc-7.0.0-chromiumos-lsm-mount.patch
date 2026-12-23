@@ -1,0 +1,106 @@
+Mount on the real path when the kernel refuses /proc/self/fd targets
+
+LXC mounts everything through "/proc/self/fd/<n>". ChromiumOS's kernel is built
+with CONFIG_SECURITY_CHROMIUMOS_NO_SYMLINK_MOUNT, and its LSM refuses any mount
+whose target path contains a symlink, which /proc/self/fd/<n> is:
+
+  Chromium OS LSM: sb_mount Mount path with symlinks prohibited
+    obj="/usr/lib/lxc/rootfs/proc" cmdline="lxc-start ... -n waydroid -- /init"
+  lxc-start: safe_mount: Too many levels of symbolic links - Failed to mount
+    "proc" onto "/usr/lib/lxc/rootfs/proc"
+
+
+--- a/src/lxc/mount_utils.c
++++ b/src/lxc/mount_utils.c
+@@ -18,6 +18,7 @@
+ #include "open_utils.h"
+ #include "syscall_numbers.h"
+ #include "syscall_wrappers.h"
++#include "utils.h"
+ 
+ #ifdef HAVE_STATVFS
+ #include <sys/statvfs.h>
+@@ -655,7 +656,10 @@
+ 		to = buf_to;
+ 	}
+ 
+-	ret = mount(from ?: fs_name, to, fs_name, flags, data);
++	if (to)
++		ret = mount_procfd(from ?: fs_name, to, fd_to, fs_name, flags, data);
++	else
++		ret = mount(from ?: fs_name, to, fs_name, flags, data);
+ 	if (ret < 0)
+ 		return syserror("Failed to mount \"%s\" to \"%s\"",
+ 				maybe_empty(from), maybe_empty(to));
+--- a/src/lxc/utils.c
++++ b/src/lxc/utils.c
+@@ -1204,6 +1204,36 @@
+ 	return dirfd;
+ }
+ 
++/*
++ * mount() on a "/proc/self/fd/<n>" target. ChromiumOS's LSM
++ * (CONFIG_SECURITY_CHROMIUMOS_NO_SYMLINK_MOUNT) refuses with ELOOP every target
++ * whose lookup goes through a symlink, and /proc/self/fd/<n> is one. Then mount
++ * on the path the descriptor stands for, if that is still the same file.
++ */
++int mount_procfd(const char *source, const char *target_procfd, int target_fd,
++		 const char *fstype, unsigned long flags, const void *data)
++{
++	char target[PATH_MAX];
++	struct stat st_fd, st_path;
++	ssize_t len;
++	int ret;
++
++	ret = mount(source, target_procfd, fstype, flags, data);
++	if (ret == 0 || errno != ELOOP)
++		return ret;
++
++	len = readlink(target_procfd, target, sizeof(target));
++	if (len <= 0 || (size_t)len >= sizeof(target) || target[0] != '/')
++		return ret_set_errno(-1, ELOOP);
++	target[len] = '\0';
++
++	if (fstat(target_fd, &st_fd) || lstat(target, &st_path) ||
++	    st_fd.st_dev != st_path.st_dev || st_fd.st_ino != st_path.st_ino)
++		return ret_set_errno(-1, ELOOP);
++
++	return mount(source, target, fstype, flags, data);
++}
++
+ int __safe_mount_beneath_at(int beneath_fd, const char *src, const char *dst, const char *fstype,
+ 			    unsigned int flags, const void *data)
+ {
+@@ -1237,9 +1267,9 @@
+ 		return -EIO;
+ 
+ 	if (!is_empty_string(src_buf))
+-		ret = mount(src_buf, tgt_buf, fstype, flags, data);
++		ret = mount_procfd(src_buf, tgt_buf, target_fd, fstype, flags, data);
+ 	else
+-		ret = mount(src, tgt_buf, fstype, flags, data);
++		ret = mount_procfd(src, tgt_buf, target_fd, fstype, flags, data);
+ 
+ 	return ret;
+ }
+@@ -1321,7 +1351,7 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	ret = mount(mntsrc, destbuf, fstype, flags, data);
++	ret = mount_procfd(mntsrc, destbuf, destfd, fstype, flags, data);
+ 	saved_errno = errno;
+ 	if (srcfd != -1)
+ 		close(srcfd);
+--- a/src/lxc/utils.h
++++ b/src/lxc/utils.h
+@@ -142,6 +142,9 @@
+ }
+ 
+ __hidden extern char *get_template_path(const char *t);
++__hidden extern int mount_procfd(const char *source, const char *target_procfd,
++				 int target_fd, const char *fstype,
++				 unsigned long flags, const void *data);
+ __hidden extern int safe_mount(const char *src, const char *dest, const char *fstype,
+ 			       unsigned long flags, const void *data, const char *rootfs);
+ __hidden extern int open_devnull(void);
