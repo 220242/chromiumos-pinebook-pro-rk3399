@@ -19,9 +19,11 @@ build/
 │   ├── preflight.sh           checks the machine; changes nothing
 │   ├── sync.sh                depot_tools + repo init + repo sync
 │   ├── build.sh               the stages below
+│   ├── chrome-thinlto.sh      rebuilds Chrome with ThinLTO, into a new image
 │   ├── patch-image-inner.sh   runs inside the SDK for the patch stage
 │   └── flash-microsd.sh       writes the image to a microSD card (Linux only)
 └── windows/
+    ├── Build-Chrome-ThinLTO.cmd  double click: chrome-thinlto.sh inside WSL2
     └── Start-PinebookBuild.ps1   runs preflight/sync/build inside WSL2
 ```
 
@@ -108,6 +110,28 @@ like) are not part of any source build.
 To build with the prebuilt Chromium instead (fast, but no H.264, AAC or
 HEVC), delete the `chromeos-base/chromeos-chrome` line from
 `profiles/base/package.use`.
+
+### With ThinLTO
+
+`build/linux/chrome-thinlto.sh`, or a double click on
+`build\windows\Build-Chrome-ThinLTO.cmd`, rebuilds Chrome with
+`chrome_cfi_thinlto` and installs it into the last image. ThinLTO optimizes
+across the whole program while linking; the same flag also turns on control
+flow integrity, a hardening check. Not run on the project's PC yet, so
+neither the time nor the gain is known: the build without it took 20 hours.
+
+- It checks the last image, disk space (120 GB), memory and Portage's plan
+  before it starts; `--check` (`-CheckOnly`) stops there.
+- Linking needs about 40 GB of memory and swap. What is missing is added as a
+  swap file while Chrome builds.
+- If it stops, run it again: the compiler carries on, and a finished Chrome is
+  not rebuilt.
+- The new image goes to `output/chrome-thinlto/images/`; the one in
+  `output/images/` stays. In the checkout, `.pinebook/` keeps the image and the
+  Chrome package from before.
+- Afterwards this checkout keeps the flag, in
+  `/build/<board>/etc/portage/package.use/pinebook-chrome-thinlto` inside the SDK.
+  Delete that file to build without ThinLTO again.
 
 ROOT-A is 3 GiB (it was 2 GiB with the prebuilt Chrome). If a bigger Chrome
 does not fit, grow partition 3 in `scripts/disk_layout.json`

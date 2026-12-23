@@ -10,6 +10,12 @@ which defaults to the output\ folder of this repository on Windows.
 
 .PARAMETER Step
 Which steps to run: Preflight, Sync, Build or All (default). Several are allowed.
+ChromeThinLto, which All does not include, rebuilds Chrome with ThinLTO and
+puts it into a new image (build/linux/chrome-thinlto.sh; most of a day).
+Build-Chrome-ThinLTO.cmd starts it with a double click.
+
+.PARAMETER CheckOnly
+With -Step ChromeThinLto: only check that the build could start.
 
 .PARAMETER Stage
 Build stages passed to build.sh (overlay, sdk, board, packages, image,
@@ -56,7 +62,7 @@ pwsh -File .\build\windows\Start-PinebookBuild.ps1
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Preflight', 'Sync', 'Build', 'All')]
+    [ValidateSet('Preflight', 'Sync', 'Build', 'ChromeThinLto', 'All')]
     [string[]]$Step = @('All'),
 
     [ValidateSet('overlay', 'sdk', 'board', 'packages', 'image', 'export', 'patch')]
@@ -76,6 +82,8 @@ param(
     [string]$ManifestBranch = '',
 
     [string]$OutputDir = '',
+
+    [switch]$CheckOnly,
 
     [switch]$DryRun
 )
@@ -142,6 +150,17 @@ if ($ManifestBranch) { $envArgs += "MANIFEST_BRANCH=$ManifestBranch" }
 if ($DryRun) { $envArgs += 'DRY_RUN=1' }
 if ($Package) { $envArgs += "PATCH_PACKAGES=$($Package -join ' ')" }
 
+# Keep Windows from going to sleep while this window builds; it may still turn
+# the screen off. Closing the lid follows the Windows power settings.
+# 0x80000001 = ES_CONTINUOUS | ES_SYSTEM_REQUIRED, in decimal because Windows
+# PowerShell reads the hexadecimal form as a negative number.
+try {
+    Add-Type -Namespace Pinebook -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+    [void][Pinebook.Power]::SetThreadExecutionState([uint32]2147483649)
+} catch {
+    Write-Warning 'Could not keep Windows awake; turn sleep off in its power settings.'
+}
+
 $runAll = $Step -contains 'All'
 $started = Get-Date
 
@@ -156,6 +175,14 @@ if ($runAll -or $Step -contains 'Sync') {
 if ($runAll -or $Step -contains 'Build') {
     Write-Step 'Building ChromiumOS'
     Invoke-Wsl ($envArgs + @('bash', "$RepoWsl/build/linux/build.sh") + $Stage)
+}
+
+if ($Step -contains 'ChromeThinLto') {
+    Write-Step 'Building Chrome with ThinLTO'
+    $chromeArgs = @('bash', "$RepoWsl/build/linux/chrome-thinlto.sh")
+    if ($CheckOnly) { $chromeArgs += '--check' }
+    Invoke-Wsl ($envArgs + $chromeArgs)
+    return
 }
 
 $elapsed = (Get-Date) - $started
