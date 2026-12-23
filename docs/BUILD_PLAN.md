@@ -42,6 +42,11 @@ Built and in the image, waiting for a test on the laptop:
   ([WAYDROID.md](WAYDROID.md#what-was-checked)). `lxc-7.0.0-r2` fixes that;
   waiting for a test.
 
+- **Speed:** LZ4 instead of zstd for compressed memory, GPU rasterization,
+  higher minimum frequencies, unneeded services off, less card I/O and no
+  kernel debugging checks ([HARDWARE.md](HARDWARE.md#speed)). Waiting for a
+  build and a test.
+
 ## Next
 
 Proposed, not decided yet:
@@ -60,6 +65,10 @@ Proposed, not decided yet:
 5. **An image for everyday use:** the test image has the developer tools, a
    known password for `chronos` and SSH. A `dev` or `base` image without them
    would be smaller and safer.
+
+6. **Chrome with ThinLTO:** prepared as one double click
+   ([WINDOWS_BUILD.md](WINDOWS_BUILD.md#chrome-with-thinlto-one-double-click)),
+   to be started when the PC is free for a day.
 
 Limits of the current kernel, worth knowing before planning:
 

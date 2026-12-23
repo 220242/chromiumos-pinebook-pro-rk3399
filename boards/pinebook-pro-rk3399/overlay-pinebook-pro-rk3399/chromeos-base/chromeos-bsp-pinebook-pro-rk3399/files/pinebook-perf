@@ -1,0 +1,86 @@
+#!/bin/bash
+# Copyright 2026 The chromiumos-pinebook-pro-rk3399 Authors
+# Distributed under the terms of the GNU General Public License v2
+#
+# Kernel settings for a slow microSD card, 4 GB of RAM and compressed swap.
+# The upstart job pinebook-perf runs "pinebook-perf apply" at boot;
+# "pinebook-perf status" (also saved by pinebook-collect) shows what is in
+# force and "sudo pinebook-perf bench" times the card, memory and CPU, to
+# compare two images. The CPU and GPU frequencies are pinebook-control's.
+
+set -u
+
+put() { # put FILE VALUE
+	[[ -e $1 ]] || return 0
+	echo "$2" > "$1" || logger -t pinebook-perf "cannot write $2 to $1"
+}
+
+boot_disk() {
+	local disk
+	disk=$(rootdev -s -d 2>/dev/null)
+	echo "${disk##*/}"
+}
+
+apply() {
+	local disk
+	disk=$(boot_disk)
+	# The kernel reads 128 KiB ahead; a card spends a large part of such a
+	# short read on the command itself. Not more than 256: every page fault
+	# in a program's file reads this much too.
+	[[ -n ${disk} ]] && put "/sys/block/${disk}/queue/read_ahead_kb" 256
+
+	# Start writing out early and in small amounts. The defaults are shares
+	# of the free memory: hundreds of megabytes that the card (about
+	# 20 MB/s) then writes for many seconds while everything else waits.
+	put /proc/sys/vm/dirty_background_bytes $(( 32 * 1024 * 1024 ))
+	put /proc/sys/vm/dirty_bytes $(( 128 * 1024 * 1024 ))
+
+	# Swap is compressed memory: reading neighbouring pages ahead of time
+	# only costs CPU time.
+	put /proc/sys/vm/page-cluster 0
+}
+
+status() {
+	local disk
+	disk=$(boot_disk)
+	echo "zram: $(cat /sys/block/zram0/comp_algorithm /sys/block/zram0/recomp_algorithm 2>&1 | tr '\n' ' ')"
+	grep . "/sys/block/${disk}/queue/read_ahead_kb" "/sys/block/${disk}/queue/scheduler" \
+		/proc/sys/vm/{dirty_background_bytes,dirty_bytes,page-cluster,swappiness} \
+		/sys/devices/system/cpu/cpufreq/policy*/scaling_{governor,min_freq,max_freq} \
+		/sys/devices/system/cpu/cpufreq/{,policy*/}schedutil/rate_limit_us \
+		/sys/class/devfreq/*/{governor,min_freq,max_freq} \
+		/sys/fs/cgroup/cpuset/chrome/{urgent,non-urgent}/cpus 2>/dev/null
+	echo
+	echo "Chrome switches: $(grep '^--' /etc/chrome_dev.conf | tr '\n' ' ')"
+	echo
+	grep -E '^(MemAvailable|SwapTotal|SwapFree|Shmem|Dirty)' /proc/meminfo
+	cat /proc/pressure/{cpu,io,memory}
+	echo
+	echo "Jobs switched off by the board:"
+	grep -l '^manual' /etc/init/*.override | sed 's|.*/||; s|\.override$||' | tr '\n' ' '
+	echo
+}
+
+bench() {
+	local disk
+	disk=$(boot_disk)
+	[[ -b /dev/${disk} && -r /dev/${disk} ]] || { echo "Run it with sudo" >&2; exit 1; }
+	echo "Card, 256 MiB in a row:"
+	dd if="/dev/${disk}" of=/dev/null bs=1M count=256 iflag=direct 2>&1 | tail -n1
+	echo "The same through the page cache (uses read-ahead):"
+	echo 1 > /proc/sys/vm/drop_caches
+	dd if="/dev/${disk}" of=/dev/null bs=128k count=2048 2>&1 | tail -n1
+	echo "Memory, 2 GiB of zeroes:"
+	dd if=/dev/zero of=/dev/null bs=1M count=2048 2>&1 | tail -n1
+	echo "One Cortex-A53, then one Cortex-A72, SHA-512 of 64 MiB:"
+	local cpu
+	for cpu in 0 4; do
+		TIMEFORMAT="cpu${cpu}: %R s"
+		time taskset -c "${cpu}" sh -c 'head -c 67108864 /dev/zero | sha512sum' > /dev/null
+	done
+}
+
+case ${1:-} in
+apply|status|bench) "$1" ;;
+*) echo "Usage: ${0##*/} apply|status|bench" >&2; exit 2 ;;
+esac

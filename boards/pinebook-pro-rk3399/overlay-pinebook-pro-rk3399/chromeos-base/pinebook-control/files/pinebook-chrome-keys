@@ -16,15 +16,28 @@
 # /etc/chrome_dev.conf plus these lines in /run and bind-mounts that copy over
 # /etc/chrome_dev.conf, where session_manager reads Chrome's environment.
 # The same copy carries the Chrome switches chosen in the Pinebook app
-# (/var/lib/pinebook-control/chrome-flags.conf). To undo them from VT2:
-#   sudo rm /var/lib/pinebook-control/chrome-flags.conf; sudo restart ui
+# (/var/lib/pinebook-control/chrome-flags.conf; until something was chosen
+# there, chrome-flags.default) and chrome-flags.system, which always applies.
+#
+# GPU rasterization is on by default and switches itself off: when Chrome's
+# GPU process crashed 3 times in the last 10 minutes with it on, this script
+# creates /var/lib/pinebook-control/no-gpu-raster and Chrome restarts without
+# it. To do that by hand, from VT2:
+#   sudo touch /var/lib/pinebook-control/no-gpu-raster; sudo restart ui
+# or, with a black screen, from any computer: an empty file named
+# pinebook-no-gpu-raster in the root of the card's EFI-SYSTEM partition.
 
 set -u
 DEV_CONF=/etc/chrome_dev.conf
 RUN=/run/pinebook-control
 OUT=${RUN}/chrome_dev.conf
 SAVED=/var/lib/pinebook-control/google-api-keys.conf
-FLAGS=/var/lib/pinebook-control/chrome-flags.conf
+STATE=/var/lib/pinebook-control
+FLAGS=${STATE}/chrome-flags.conf
+SHARE=/usr/share/pinebook-control
+NO_RASTER=${STATE}/no-gpu-raster
+# Exists while Chrome runs with GPU rasterization; as old as the first such start.
+RASTER_ON=${STATE}/gpu-raster-on
 
 log() { logger -t pinebook-chrome-keys "$*"; }
 
@@ -34,6 +47,7 @@ while grep -q " ${DEV_CONF} " /proc/mounts; do
 done
 
 keys=""
+esp_no_raster=""
 read_keys() { # read_keys FILE: the allowed NAME=VALUE lines
 	# Notepad may add a UTF-8 BOM and CRLF; people add spaces and quotes.
 	sed -e '1s/^\xef\xbb\xbf//' -e 's/\r$//' -e 's/^[[:space:]]*//' \
@@ -62,6 +76,7 @@ if [[ -n ${disk} ]]; then
 		fi
 	fi
 	if [[ -n ${mnt} ]]; then
+		[[ -e ${mnt}/pinebook-no-gpu-raster ]] && esp_no_raster=1
 		# Windows may hide a second .txt it added.
 		for f in "${mnt}"/google-api-keys.txt "${mnt}"/google-api-keys.txt.txt \
 			"${mnt}"/GOOGLE-API-KEYS.TXT "${mnt}"/google-api-keys; do
@@ -83,17 +98,37 @@ if [[ -z ${keys} && -f ${SAVED} ]]; then
 	log "Keys from ${SAVED}"
 fi
 
-# Chrome switches chosen in the Pinebook app (Settings → Chrome): one per
-# line; only these forms are passed on.
-flags=""
-if [[ -f ${FLAGS} ]]; then
-	flags=$(tr -d '\r' < "${FLAGS}" | grep -E '^--(enable-gpu-rasterization|ignore-gpu-blocklist|enable-zero-copy|num-raster-threads=[1-6]|vmodule=[][*a-z0-9_/=,.-]+)$')
+mkdir -p "${STATE}"
+
+# Crashes of the GPU process in Chrome's logs of the last 10 minutes, not
+# counting logs from before GPU rasterization was switched on.
+gpu_crashes() {
+	find /var/log/chrome/ -maxdepth 1 -type f -name 'chrome_*' -mmin -10 \
+		-newer "${RASTER_ON}" -exec cat {} + 2>/dev/null |
+		grep -c 'GPU process exited unexpectedly'
+}
+if [[ -e ${RASTER_ON} && ! -e ${NO_RASTER} ]] && (( $(gpu_crashes) >= 3 )); then
+	log "Chrome's GPU process keeps crashing: GPU rasterization off"
+	touch "${NO_RASTER}"
 fi
 
-if [[ -z ${keys} && -z ${flags} ]]; then
-	log "No Google API keys and no Chrome switches"
-	exit 0
+# Chrome switches chosen in the Pinebook app (Settings → Chrome), or the
+# defaults: one per line; only these forms are passed on.
+[[ -f ${FLAGS} ]] || FLAGS=${SHARE}/chrome-flags.default
+flags=$(tr -d '\r' < "${FLAGS}" | grep -E '^--(enable-gpu-rasterization|ignore-gpu-blocklist|enable-zero-copy|num-raster-threads=[1-6]|vmodule=[][*a-z0-9_/=,.-]+)$')
+if [[ -e ${NO_RASTER} || -n ${esp_no_raster} ]]; then
+	flags=$(grep -v -x -e '--enable-gpu-rasterization' <<< "${flags}")
 fi
+if grep -q -x -e '--enable-gpu-rasterization' <<< "${flags}"; then
+	# With LCD (subpixel) text the Mali has to read back what is under every
+	# letter; Chrome's own GPU list allows rasterization on the T860 only
+	# without it. Text gets greyscale smoothing instead.
+	flags+=$'\n--disable-lcd-text'
+	[[ -e ${RASTER_ON} ]] || touch "${RASTER_ON}"
+else
+	rm -f "${RASTER_ON}"
+fi
+flags+=$'\n'$(grep -E '^--' "${SHARE}/chrome-flags.system")
 
 mkdir -p "${RUN}"
 {

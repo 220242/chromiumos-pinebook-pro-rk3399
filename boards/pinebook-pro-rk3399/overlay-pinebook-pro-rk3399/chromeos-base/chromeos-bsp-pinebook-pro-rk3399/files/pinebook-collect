@@ -50,6 +50,7 @@ run chrome-keys sh -c 'crossystem cros_debug; echo; grep -c "^GOOGLE_" /etc/chro
 run selinux     sh -c 'getenforce 2>/dev/null; grep -c "avc:  denied" /var/log/messages 2>/dev/null'
 run android     sh -c 'initctl status pinebook-android; ls -la /var/lib/waydroid /var/lib/waydroid/images /var/lib/waydroid/lxc/waydroid; cat /var/lib/waydroid/waydroid.cfg /var/lib/waydroid/lxc/waydroid/config*; grep . /sys/fs/cgroup/cpuset/cgroup.clone_children /sys/fs/cgroup/cpuset/cpuset.cpus; lxc-info -P /var/lib/waydroid/lxc -n waydroid'
 run android-net sh -c 'ip rule; ip route show table all; iptables -S; iptables -t nat -S'
+run perf        pinebook-perf status
 run denials     sh -c 'dmesg | grep -E "Chromium OS LSM|LoadPin|avc: +denied"; grep -E "avc: +denied" /var/log/messages | tail -50'
 mkdir -p run_log && cp /run/*.log run_log/ 2>/dev/null
 mkdir -p var_log

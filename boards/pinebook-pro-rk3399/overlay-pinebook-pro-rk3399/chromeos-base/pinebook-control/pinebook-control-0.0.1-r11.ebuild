@@ -44,6 +44,7 @@ src_install() {
 
 	insinto /usr/share/pinebook-control
 	doins -r "${FILESDIR}/web"
+	doins "${FILESDIR}/chrome-flags.default" "${FILESDIR}/chrome-flags.system"
 
 	# The app in the launcher from the first login, for every user and for
 	# guests: Chrome installs the web apps described in

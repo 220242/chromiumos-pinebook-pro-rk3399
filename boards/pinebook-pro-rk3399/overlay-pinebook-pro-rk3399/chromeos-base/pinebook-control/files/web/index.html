@@ -135,11 +135,13 @@
     <p class="hint">Применяется после выхода из сеанса. Если после включения
       экран станет чёрным или Chrome начнёт падать: Ctrl+Alt+F2, вход chronos
       (пароль test0000), затем
-      <code>sudo rm /var/lib/pinebook-control/chrome-flags.conf; sudo restart ui</code>.</p>
+      <code>sudo touch /var/lib/pinebook-control/no-gpu-raster; sudo restart ui</code>.
+      Или создай из Windows на EFI-SYSTEM пустой файл <code>pinebook-no-gpu-raster</code>.</p>
     <div class="form">
-      <label><span>Аппаратная растеризация (GPU rasterization)<br><small class="hint">Chrome
-        отключает её для Mali в Panfrost; включение снимает нагрузку с CPU при
-        прокрутке, но возможны артефакты</small></span><input type="checkbox" id="cr-raster"></label>
+      <label><span>Аппаратная растеризация (GPU rasterization)<br><small class="hint">страницы
+        рисует Mali, а не процессор: легче прокрутка. Сглаживание шрифтов при этом
+        в оттенках серого. Если видеопроцесс Chrome упадёт 3 раза за 10 минут,
+        отключится сама</small></span><input type="checkbox" id="cr-raster"></label>
       <label><span>Zero-copy (меньше копирований текстур)</span><input type="checkbox" id="cr-zero-copy"></label>
       <label><span>Подробный журнал видеодекодера<br><small class="hint">только для
         диагностики, слегка нагружает систему</small></span><input type="checkbox" id="cr-video-log"></label>
