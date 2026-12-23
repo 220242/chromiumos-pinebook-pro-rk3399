@@ -66,6 +66,10 @@ Proposed, not decided yet:
    known password for `chronos` and SSH. A `dev` or `base` image without them
    would be smaller and safer.
 
+6. **Chrome with ThinLTO:** prepared as one double click
+   ([WINDOWS_BUILD.md](WINDOWS_BUILD.md#chrome-with-thinlto-one-double-click)),
+   to be started when the PC is free for a day.
+
 Limits of the current kernel, worth knowing before planning:
 
 - **Hardware video encoding** (for video calls): on the RK3399 the 6.6
