@@ -52,8 +52,8 @@ USE="${USE} tpm_insecure_fallback"
 USE="${USE} kvm_host"
 
 # No hardware overlay planes in Chrome: everything is composited on the GPU.
-# With overlays, opening the Camera app made Chrome's DRM thread allocate
-# scanout buffers (rockchip dumb buffers, pinned RAM) until 3.4 GB were gone
-# and the kernel killed Chrome's processes. Only libchromeos-use-flags
-# (/etc/ui_use_flags.txt) reads this flag; Chrome itself is unchanged.
+# Set on 2026-10-12 against the Camera app running out of memory, which it did
+# not fix: the cause is in minigbm, see the one-row buffer hook in
+# profile.bashrc. Overlays have not been tried again since. Only
+# libchromeos-use-flags (/etc/ui_use_flags.txt) reads this flag.
 USE="${USE} set_hw_overlay_strategy_none"

@@ -97,8 +97,10 @@ used.
   `profile.bashrc` hook, with `-DDRV_PANFROST`. Without it there was no
   hardware video decoding, and Chrome and the camera service fell back to
   dumb buffers.
-- **No hardware overlays:** `set_hw_overlay_strategy_none`; with overlays the
-  Camera app made Chrome allocate display buffers until memory ran out.
+  A second hook keeps one-row buffers at one row in `drv_helpers.c`: the
+  camera's JPEG buffers were 64 times too big and used up the memory.
+- **No hardware overlays:** `set_hw_overlay_strategy_none`, a first attempt at
+  the camera problem that did not fix it.
 
 ## Video
 
