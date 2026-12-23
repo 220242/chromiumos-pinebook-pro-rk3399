@@ -28,6 +28,8 @@ BDEPEND="virtual/pkgconfig"
 
 PATCHES=(
 	"${FILESDIR}/${P}-glibc-2.43-const-fix.patch"
+	# ChromiumOS's LSM refuses the /proc/self/fd/<n> mount targets LXC uses.
+	"${FILESDIR}/${P}-chromiumos-lsm-mount.patch"
 )
 
 src_configure() {

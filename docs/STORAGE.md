@@ -31,11 +31,11 @@ and a 5 GiB STATE. In order on the disk:
 | 8 | OEM | 16 MiB | unused |
 | 12 | EFI-SYSTEM | 128 MiB | FAT, readable on Windows: `boot.scr` and the files below |
 | 5 | ROOT-B | 2 MiB | placeholder: there are no A/B updates |
-| 3 | ROOT-A | 2 GiB | the system, read-only, ext4 without a journal. `/boot/pinebook-pro/` has `boot.scr`, the kernel `Image` and `rk3399-pinebook-pro.dtb` |
+| 3 | ROOT-A | 3 GiB | the system, read-only, ext4 without a journal. `/boot/pinebook-pro/` has `boot.scr`, the kernel `Image` and `rk3399-pinebook-pro.dtb` |
 | 1 | STATE | 5 GiB in the image, grown at boot | `/home` (accounts), `/var`, Linux, and the test image's tools in `/usr/local` (about 3.8 GiB) |
 | 13 | ANDROID-DATA | what is left at the end | created by Android's setup: ext4 at `/var/lib/waydroid` ([WAYDROID.md](WAYDROID.md#the-android-data-partition)) |
 
-The image file is 7.9 GB: everything up to the end of STATE. On the
+The image file is about 9 GB: everything up to the end of STATE. On the
 project's 64 GB card STATE grew to about 32 GiB and ANDROID-DATA has the last
 25 GiB. How STATE grows on other card sizes:
 [USER_GUIDE.md](USER_GUIDE.md#space-on-the-card).

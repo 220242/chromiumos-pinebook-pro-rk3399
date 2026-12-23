@@ -73,7 +73,7 @@ PC) or a full `build_packages`.
 | Only the exported copy is missing or was deleted | `build/linux/build.sh export` |
 
 On the project's PC the packages and the image patch take 2 to 7 minutes,
-and exporting the 7.9 GB image to the Windows drive about 6 more (11 minutes
+and exporting the 9 GB image to the Windows drive about 6 more (11 minutes
 in all for three small packages).
 
 Things to know about `patch`:
@@ -108,8 +108,8 @@ To build with the prebuilt Chromium instead (fast, but no H.264, AAC or
 HEVC), delete the `chromeos-base/chromeos-chrome` line from
 `profiles/base/package.use`.
 
-ROOT-A is 2 GiB and had about 700 MB free with the prebuilt Chrome. If a
-bigger Chrome does not fit, grow partition 3 in `scripts/disk_layout.json`
+ROOT-A is 3 GiB (it was 2 GiB with the prebuilt Chrome). If a bigger Chrome
+does not fit, grow partition 3 in `scripts/disk_layout.json`
 and run a full `packages image`.
 
 ## Settings

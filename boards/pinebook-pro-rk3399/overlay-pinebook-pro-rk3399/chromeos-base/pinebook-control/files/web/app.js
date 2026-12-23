@@ -31,7 +31,11 @@ async function api(path, body) {
     body: JSON.stringify(body),
   };
   const r = await fetch(path, opts);
-  if (!r.ok) throw new Error(path + ": " + r.status);
+  if (!r.ok) {
+    let text = "";
+    try { text = (await r.json()).error; } catch (e) { /* not JSON */ }
+    throw new Error(text || path + ": " + r.status);
+  }
   return r.json();
 }
 
@@ -79,7 +83,7 @@ function renderStatus(s) {
   const b = s.battery;
   const st = { Charging: "заряжается", Discharging: "от батареи", Full: "заряжен",
                "Not charging": "не заряжается" }[b.status] || b.status || "";
-  $("power").innerHTML = `
+  $("power-now").innerHTML = `
     <div class="row"><b>Батарея</b><span>${b.capacity ?? "—"}% <small>${esc(st)}</small></span></div>
     ${bar(b.capacity || 0, 100)}
     <div class="row"><b>Напряжение</b><span>${b.voltage_v ? b.voltage_v.toFixed(2) + " В" : "—"}</span></div>
@@ -590,7 +594,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
 
 // Refresh the power page while it is open (controls keep their state).
 setInterval(() => {
-  if (!$("power").hidden && !(document.activeElement || document.body).closest("#power-controls, #sleep")) loadPower();
+  if (!document.hidden && !$("power").hidden && !(document.activeElement || document.body).closest("#power-controls, #sleep")) loadPower();
 }, 10000);
 
 $("profiles").addEventListener("click", (e) => {
@@ -686,8 +690,11 @@ $("overlay").addEventListener("click", () => openOverlay().catch((e) => toast(e.
 
 async function poll() {
   try {
-    last = await api("/api/status");
-    renderStatus(last);
+    // Nobody sees a hidden page, and the service reads all of /proc for it.
+    if (!document.hidden || pipWindow || !last) {
+      last = await api("/api/status");
+      renderStatus(last);
+    }
   } catch (e) {
     $("cpu").innerHTML = `<p class="hint">Служба pinebook-control не отвечает (${esc(e.message)})</p>`;
   }

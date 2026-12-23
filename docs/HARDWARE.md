@@ -14,7 +14,7 @@ drivers are set up, in [DRIVERS_FIRMWARE.md](DRIVERS_FIRMWARE.md).
 | Boot from microSD | works | Through Manjaro's U-Boot on the eMMC, which finds `boot.scr` on the card's EFI-SYSTEM. The card's own U-Boot, for a laptop without a boot loader on the eMMC, has not been tried yet |
 | Login | works | Guest, and Google accounts with your own API keys ([USER_GUIDE.md](USER_GUIDE.md#google-sign-in)). Runs without a TPM |
 | Display | works | 14" 1920x1080 eDP panel |
-| GPU | works | Mali-T860 with Panfrost (Mesa); Chrome draws on the GPU |
+| GPU | works | Mali-T860 with Panfrost; Chrome draws on the GPU. Confirmed with Mesa 23.3; the image now has 26.2.5, not confirmed yet |
 | Keyboard, touchpad | works | One USB device inside the laptop |
 | Lid switch, power button | works | |
 | Wi-Fi | works | AP6256 (BCM43456) with brcmfmac |
@@ -22,12 +22,12 @@ drivers are set up, in [DRIVERS_FIRMWARE.md](DRIVERS_FIRMWARE.md).
 | Storage: microSD | works | SDR50 mode, about 23 MB/s with the project's card: the slowest part of the system |
 | STATE grows to the card | works | 32 GB STATE and 25 GiB for Android on the 64 GB card |
 | Pinebook app | works | |
-| Video playback | partly | VP9 plays, decoded on the CPU. H.264 and AAC are missing from the prebuilt Chromium, so YouTube live streams do not play |
-| Hardware video decoding | not yet | The decoders are there (`/dev/video-dec0`, `video-dec1`), Chrome does not use them yet |
+| Video playback | works | Chrome is built from source with H.264, AAC and the other proprietary codecs |
+| Hardware video decoding | works, not on every boot | H.264 and VP9, 8-bit. On some boots Chrome started before the decoder drivers and used the CPU for the whole session; the fix (`pinebook-codecs`) waits for a test |
 | Sound | not confirmed | The sound card and CRAS's speaker, headphone and microphone nodes are there; nobody has listened yet |
 | Webcam | not confirmed | Detected; see below |
 | Linux (Crostini) | not tried | `/dev/kvm`, `vhost-vsock` and `vm_concierge` are there |
-| Android (Waydroid) | not yet | The setup page and download work; the container did not start, a fix waits for a test ([WAYDROID.md](WAYDROID.md)) |
+| Android (Waydroid) | not yet | The setup page and download work; the container did not start, the second fix waits for a test ([WAYDROID.md](WAYDROID.md)) |
 | Moving the system to eMMC / NVMe | not tried on the laptop | Tested on disk images ([INSTALL_TO_EMMC_NVME.md](INSTALL_TO_EMMC_NVME.md)) |
 | Battery, charger | read | Battery level and both chargers (DC jack, USB-C power delivery) are reported |
 | Suspend and resume | not checked | |
@@ -104,13 +104,19 @@ board's udev rules create them:
 | `/dev/video-enc0` | Hantro VPU | encodes JPEG only, so no H.264 or VP8 encoding for video calls |
 
 Chrome needs buffers the decoder and the GPU can share; the image has a
-Panfrost backend for minigbm for that. Chrome still decodes on the CPU: the
-latest image logs how Chrome chooses its decoders, to find out why. The Pinebook app shows which decoder is in use (*Видеодекодер*).
+Panfrost backend for minigbm for that. Chrome looks for the decoders once, when
+its GPU process starts, and the drivers used to load up to 40 seconds after
+boot. The upstart task `pinebook-codecs` therefore loads them before the login
+screen and waits up to 10 seconds for the devices. To check: `chrome://gpu`,
+*Video Acceleration Information*, lists *Decode h264* and *Decode vp9*. The
+Pinebook app shows which decoder is in use (*Видеодекодер*).
+
+AV1 has no hardware decoder on the RK3399: in YouTube's playback settings,
+choose AV1 for SD only.
 
 Codecs: the prebuilt Chromium of the ChromiumOS build has no H.264, AAC or
-other proprietary codecs, so YouTube live streams (H.264 with AAC) only show
-that the video cannot be played in this browser. Chrome is being built from
-source with them ([build/README.md](../build/README.md#chrome-from-source)).
+other proprietary codecs, so YouTube live streams (H.264 with AAC) could not
+play. The image's Chrome is built from source with them ([build/README.md](../build/README.md#chrome-from-source)).
 
 ### Sound
 

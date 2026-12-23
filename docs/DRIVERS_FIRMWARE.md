@@ -55,7 +55,7 @@ starts the kernel with:
 | `console=ttyS2,1500000 console=tty1` | serial console on the headphone jack, and the screen |
 | `root=PARTUUID=<ROOT-A> rootwait ro noinitrd` | ROOT-A of the disk `boot.scr` came from, read-only |
 | `cros_legacy cros_debug` | ChromiumOS's flags for a board booted by a plain boot loader, and debug features (the test image's shell) |
-| `loglevel=7 printk.devkmsg=on` | full kernel log; without `devkmsg` most of `chromeos_startup`'s messages were dropped |
+| `loglevel=4` | only warnings and errors on the screen and the serial console; `dmesg` still has everything |
 | `hung_task_panic=0 hung_task_timeout_secs=30` | report a stuck task after 30 s instead of panicking, so the boot logs can save it |
 | `brcmfmac.feature_disable=0x82000` | keeps the Wi-Fi handshake in `wpa_supplicant` (no firmware supplicant, no SAE offload); without it Wi-Fi did not connect |
 | `pinebook.migrate=1` | only when a move to another disk is waiting |
@@ -86,7 +86,7 @@ used.
 ## Graphics
 
 - **Mesa:** `virtual/opengles` pulls in `media-libs/mesa-panfrost`
-  (ChromiumOS's Panfrost build of Mesa, 23.3 in the current image), for
+  (ChromiumOS's Panfrost build of Mesa, replaced by 26.2.5 in this overlay), for
   OpenGL ES on the Mali-T860. Mesa has no Vulkan driver for this GPU.
 - **`VIDEO_CARDS="-llvmpipe panfrost"`**: no software renderer, no
   `rockchip` (minigbm's rockchip backend needs the old ChromeOS kernel's
@@ -111,8 +111,13 @@ for them:
 | `/dev/video-dec1`, `/dev/media-dec1` | Hantro VPU decoder | decode VP8 and MPEG-2 |
 | `/dev/video-enc0` | Hantro VPU encoder | encode JPEG |
 
-`pinebook-chrome-keys` also adds `--vmodule` options to Chrome's flags, so
-`/var/log/chrome` shows how Chrome picks its decoders.
+The upstart task `pinebook-codecs` loads the drivers and waits for
+`/dev/video-dec0` and `video-dec1` (10 seconds at most) before the UI starts,
+because Chrome looks for decoders only once.
+
+With the video logging switch on in the Pinebook app (*Настройки*, Chrome),
+`pinebook-chrome-keys` adds `--vmodule` options to Chrome's flags, and
+`/var/log/chrome` then shows how Chrome picks its decoders.
 
 Codecs in Chrome: `profiles/base/package.use` builds Chrome from source with
 `chrome_media` (H.264, AAC and the other proprietary codecs) and

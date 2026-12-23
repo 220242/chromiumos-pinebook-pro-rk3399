@@ -110,7 +110,11 @@ Google only lets Play work on a registered device:
   (the page's **Log** shows the recent part; `android log` too).
 - `logs\boot-NNNN\run_pinebook-android.log.txt` on the card's FAT partition
   (`EFI-SYSTEM`), readable from Windows; copied there by `pinebook-boot-logs`.
-- `/var/lib/waydroid/waydroid.log`: Waydroid's own log.
+- `/var/lib/waydroid/waydroid.log`: Waydroid's own log. After a failure the
+  service's log has its last lines, and what the kernel's security modules
+  refused.
+- `sudo pinebook-collect` saves all of these with the container's configuration
+  and the network rules.
 
 ## How it works
 
@@ -140,6 +144,11 @@ Google only lets Play work on a registered device:
   mounts the cgroup v1 cpuset controller and LXC 7 no longer fills in
   `cpuset.cpus` and `cpuset.mems` of the cgroups it creates, so the service
   sets `cgroup.clone_children` in its own cpuset cgroup first.
+- **LXC's mounts.** LXC mounts on `/proc/self/fd/<n>`, and ChromiumOS's kernel
+  (`CONFIG_SECURITY_CHROMIUMOS_NO_SYMLINK_MOUNT`) refuses any mount whose
+  target path has a symlink, which that is. `lxc-7.0.0-chromiumos-lsm-mount.patch`
+  mounts on the real path when that happens, after checking that it is still
+  the same file. The kernel's rule stays on for everything else.
 - **The service** (`pinebook-android`, an upstart job) starts when someone logs
   in and stops on logout. It runs as root and:
   - mounts `ANDROID-DATA` (creating it on first setup) at `/var/lib/waydroid`;
@@ -169,13 +178,17 @@ On the Pinebook Pro (SELinux enforcing): the `pinebook-android` job starts
 at login and the service listens on http://android.localhost; setup created
 ANDROID-DATA and downloaded Android; starting the container then failed
 with `Failed to access to "/var/lib/lxc/rootfs"`, which LXC 7.0.0-r1 fixes.
-No SELinux denials so far.
+On 2026-10-14, with that fix, it failed one step later: `Failed to mount
+"proc" onto "/usr/lib/lxc/rootfs/proc"` (*Too many levels of symbolic links*),
+and the kernel log said `Chromium OS LSM: sb_mount Mount path with symlinks
+prohibited`. LXC 7.0.0-r2 fixes that; it has not run on the laptop yet. No
+SELinux denials so far.
 
 In the ChromiumOS SDK (stable branch): the kernel and every package build, and
 `build_image` makes the image. Its root partition has Waydroid, LXC and the
 `pinebook-android` job, the kernel has binder and binderfs built in, and about
-750 MB of the root partition's 2 GB is left. Python is in the root partition
-now; if it runs out of space, grow ROOT-A in `scripts/disk_layout.json`.
+750 MB of the root partition was left at its earlier size of 2 GiB (now 3).
+Python is in the root partition now; if it runs out of space, grow ROOT-A in `scripts/disk_layout.json`.
 
 In a cloud container, without a ChromiumOS checkout or the hardware:
 
@@ -190,6 +203,10 @@ In a cloud container, without a ChromiumOS checkout or the hardware:
 - Partitioning, on card images with the real disk layout: ANDROID-DATA is
   added after the image, the backup GPT moves, and rewriting the same image
   keeps the data.
+- LXC 7.0.0 built with the ebuild's options starts a container with Waydroid's
+  mount list on cgroup v1. With mounts through symlinks refused, as ChromiumOS
+  does, it fails with the laptop's messages; with the patch it starts, with the
+  same mounts as without the restriction.
 - The page (in Chromium, Russian and English) and the `android` command
   against the service with a stand-in for Waydroid: setup with download
   progress, start, the app list, APK install (also while stopped), a file

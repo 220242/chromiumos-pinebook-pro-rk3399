@@ -70,9 +70,11 @@ the reasons behind the overlay's settings are not lost:
 | 2026-10-12 | The Camera app made Chrome eat all memory in display buffers | `set_hw_overlay_strategy_none` |
 | 2026-10-12 | Google sign-in failed: a Chromium build has no API keys | `pinebook-chrome-keys` and your own keys |
 | 2026-10-12 | 5 GB STATE on a 64 GB card | `pinebook-grow-stateful`, leaving 25 GiB for Android |
-| 2026-10-13 | Video decoded on the CPU: Chrome found no `/dev/video-dec0`, and minigbm had no backend for Panfrost | udev names and `minigbm/panfrost.c`; Chrome still decodes on the CPU, investigation continues |
-| 2026-10-13 | Android's container did not start: LXC's root mount point was under `/var`, which the image cannot ship | LXC built with `/usr/lib/lxc/rootfs`; waiting for a test |
-| 2026-10-13 | YouTube live streams did not play: the prebuilt Chromium has no H.264 or AAC | Chrome built from source with `chrome_media` |
+| 2026-10-13 | Video decoded on the CPU: Chrome found no `/dev/video-dec0`, and minigbm had no backend for Panfrost | udev names and `minigbm/panfrost.c`; hardware decoding confirmed on 2026-10-15 |
+| 2026-10-13 | Android's container did not start: LXC's root mount point was under `/var`, which the image cannot ship | LXC built with `/usr/lib/lxc/rootfs` |
+| 2026-10-13 | YouTube live streams did not play: the prebuilt Chromium has no H.264 or AAC | Chrome built from source with `chrome_media`; ROOT-A grown to 3 GiB for it |
+| 2026-10-14 | Android's container still did not start: ChromiumOS's LSM refuses LXC's mounts on `/proc/self/fd/<n>` | `lxc-7.0.0-chromiumos-lsm-mount.patch`; waiting for a test |
+| 2026-10-16 | Hardware decoding was gone on some boots: Chrome started before the decoder drivers were loaded | `pinebook-codecs` loads them before the UI; waiting for a test |
 
 ## Lessons
 
@@ -81,7 +83,7 @@ Manifests), see
 [build/README.md](../build/README.md#rules-the-sdk-taught-us). Beyond those:
 
 - **Logs first.** Without a serial cable, the boot logs on a FAT partition
-  were what made each fix possible. `printk.devkmsg=on` keeps userspace
+  were what made each fix possible. `printk.devkmsg=on` (during bring-up) keeps userspace
   messages in the kernel log, and `hung_task_panic=0` turns a hang into a
   stack trace instead of a reboot.
 - **No TPM means two USE flags, not removed services.** ChromeOS expects a

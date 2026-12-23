@@ -202,18 +202,25 @@ def copy_raw(src, dst_disk, offset, size):
         while left:
             chunk = s.read(min(left, 8 << 20))
             if not chunk:
-                break
+                raise RuntimeError("%s ends %d bytes early" % (src, left))
             d.write(chunk)
             left -= len(chunk)
         d.flush()
         os.fsync(d.fileno())
 
 
+def fsck(dev):
+    """Repairs an ext4 file system; an error if some damage remains."""
+    code = sh("e2fsck", "-fy", dev, check=False).returncode
+    if code >= 4:   # 1: repaired, 2: repaired, reboot advised
+        raise RuntimeError("e2fsck could not repair %s (%d)" % (dev, code))
+
+
 def copy_ext4(src, dst, dst_bytes, label):
     bs, count, free = fs_info(src)
     used = (count - free) * bs
     log("%s: %d MiB used of %d MiB" % (label, used >> 20, count * bs >> 20))
-    sh("e2fsck", "-fy", src, check=False)
+    fsck(src)
     if count * bs > dst_bytes:
         if used + MARGIN > dst_bytes:
             raise RuntimeError("%s does not fit: %d MiB used, %d MiB on the target"
@@ -223,7 +230,7 @@ def copy_ext4(src, dst, dst_bytes, label):
         sh("resize2fs", src, "%dK" % (dst_bytes // 1024))
     log("%s: copying the used blocks" % label)
     sh("e2image", "-ra", "-p", src, dst)
-    sh("e2fsck", "-fy", dst, check=False)
+    fsck(dst)
     sh("resize2fs", dst)
 
 
@@ -266,7 +273,9 @@ def targets():
         if not kind:
             continue
         dev = "/dev/" + name
-        parts = [p for p in os.listdir("/sys/block/" + name) if p.startswith(name)]
+        # Not the eMMC's boot0/boot1 areas, which are listed there too.
+        parts = [p for p in os.listdir("/sys/block/" + name)
+                 if os.path.exists("/sys/block/%s/%s/partition" % (name, p))]
         out.append({"device": dev, "kind": kind,
                     "model": read("/sys/block/%s/device/name" % name)
                     or read("/sys/block/%s/device/model" % name),
@@ -366,6 +375,10 @@ def check_target(dst, force=False):
     allowed = r"/dev/(mmcblk\d+|nvme\d+n1%s)" % ("|loop\\d+" if force else "")
     if not re.fullmatch(allowed, dst or "") or not os.path.exists(dst):
         raise RuntimeError("bad target %r" % dst)
+    sector = read("/sys/block/%s/queue/logical_block_size" % os.path.basename(dst))
+    if sector not in (None, "512"):
+        # The copy keeps the card's GPT, which counts 512-byte sectors.
+        raise RuntimeError("%s has %s-byte sectors, only 512 is supported" % (dst, sector))
     if not force and dst not in [t["device"] for t in targets()]:
         raise RuntimeError("%s is not a disk the system can move to" % dst)
 
