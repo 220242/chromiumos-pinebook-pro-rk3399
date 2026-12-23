@@ -63,7 +63,7 @@ controller (`card1-eDP-1`), with a PWM backlight. The Mali-T860 uses Panfrost:
 the ChromeOS kernel only binds it to the compatible
 `"arm,mali-t860-CHROMIUM"`, which `boot.scr` sets in the device tree before
 the kernel starts. Chrome composites everything on the GPU: hardware overlay
-planes are turned off (`set_hw_overlay_strategy_none`), see Webcam.
+planes are turned off (`set_hw_overlay_strategy_none`).
 
 The RK3399 can drive a display over USB-C (DisplayPort alt mode, the `cdn-dp`
 block). The kernel has the driver and the image has its firmware
@@ -151,10 +151,13 @@ sound comes out has not been reported yet.
 
 ### Webcam
 
-The USB camera (0c45:6321) is detected. When the Camera app was opened,
-Chrome kept allocating display buffers until the 4 GB of RAM ran out and its
-processes were killed. Since then the image turns hardware overlays off,
-which should stop that; the camera has not been tried again.
+The USB camera (0c45:6321) is detected, but on 2026-10-12 and again on
+2026-10-14 opening the Camera app used up the 4 GB of RAM within seconds and
+the kernel killed Chrome's processes. Chrome asks for four buffers for JPEG
+photos, each 13 MiB wide and one row high, and minigbm rounded the height up
+to 64 rows: 832 MiB each, 3.3 GB together. A `profile.bashrc` hook now keeps
+one-row buffers at one row (52 MiB together). The fix has not been tried on the
+laptop yet. Turning hardware overlays off, the first attempt, did not help.
 
 ### Power
 

@@ -92,6 +92,22 @@ cros_pre_src_prepare_pinebook_pro_minigbm_panfrost() {
 		|| die "pinebook-pro: drv.c did not take the panfrost backend"
 }
 
+# Chrome allocates the camera's JPEG buffers on rockchipdrm as R8, 13 MiB wide
+# and one row high. minigbm rounds the height of every dumb buffer up to 64
+# rows (for llvmpipe, which this board does not have), so each took 832 MiB and
+# the four of them all of the RAM: opening the camera ended in the OOM
+# killer. Leave one-row buffers, which are plain data and not images, alone.
+cros_post_src_prepare_pinebook_pro_minigbm_blob_height() {
+	_pinebook_pro_is_minigbm || return 0
+	local f="${S}/drv_helpers.c"
+	grep -q 'pinebook-pro: one-row' "${f}" && return 0
+	sed -i -E \
+		-e 's|^(\t+)(aligned_height = ALIGN\(aligned_height, MESA_LLVMPIPE_TILE_SIZE\);)$|\1if (height > 1) /* pinebook-pro: one-row data buffers stay one row */\n\1\t\2|' \
+		"${f}" || die "pinebook-pro: patching drv_helpers.c"
+	[[ $(grep -c 'pinebook-pro: one-row' "${f}") -eq 1 ]] \
+		|| die "pinebook-pro: drv_helpers.c did not take the one-row buffer fix"
+}
+
 cros_pre_src_configure_pinebook_pro_minigbm_panfrost() {
 	_pinebook_pro_is_minigbm || return 0
 	append-cppflags -DDRV_PANFROST

@@ -71,6 +71,7 @@ PC) or a full `build_packages`.
 | A package in the overlay (its ebuild or `files/`), e.g. the Pinebook app | Bump the ebuild revision (`-rN` in the file name), then `PATCH_PACKAGES="chromeos-base/pinebook-control" build/linux/build.sh overlay patch` |
 | Several packages, or a package the image did not have yet | List every one of them in `PATCH_PACKAGES`: the patch stage installs exactly those atoms (`--nodeps`), not their new dependencies |
 | `kernel/pinebook-pro.config` | Rebuild the kernel explicitly, because Portage does not notice a changed fragment: `cros_sdk -- emerge-pinebook-pro-rk3399 sys-kernel/chromeos-kernel-6_6`, then `PATCH_PACKAGES=sys-kernel/chromeos-kernel-6_6 build/linux/build.sh overlay patch` |
+| The minigbm hooks in `profiles/base/profile.bashrc` or `minigbm/panfrost.c` | The same, because the patch stage would reuse the old binary package: after `build.sh overlay`, `cros_sdk -- emerge-pinebook-pro-rk3399 media-libs/minigbm`, then `PATCH_PACKAGES=media-libs/minigbm build/linux/build.sh patch` |
 | `scripts/disk_layout.json`, `profiles/base/make.defaults` USE flags that many packages read, or anything that should start from a clean image | `build/linux/build.sh overlay packages image` |
 | Only the exported copy is missing or was deleted | `build/linux/build.sh export` |
 

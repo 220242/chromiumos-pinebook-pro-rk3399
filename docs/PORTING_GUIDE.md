@@ -67,7 +67,7 @@ the reasons behind the overlay's settings are not lost:
 | 2026-10-12 | Boot logo forever: Chrome found no GPU | Panfrost built in, and `boot.scr` sets the compatible the ChromeOS kernel's Panfrost binds to |
 | 2026-10-12 | Wi-Fi did not connect (`disconnect-failure`) | `brcmfmac.feature_disable=0x82000`: the handshake stays in `wpa_supplicant` |
 | 2026-10-12 | Login broke after `trunksd` was disabled | Change reverted: cryptohome needs the TPM services, a crashing `trunksd` is harmless |
-| 2026-10-12 | The Camera app made Chrome eat all memory in display buffers | `set_hw_overlay_strategy_none` |
+| 2026-10-12 | The Camera app made Chrome eat all memory: minigbm made each JPEG buffer 64 times too big | `profile.bashrc` hook for minigbm's `drv_helpers.c` (2026-12-23, not tried on the laptop yet); `set_hw_overlay_strategy_none` did not help |
 | 2026-10-12 | Google sign-in failed: a Chromium build has no API keys | `pinebook-chrome-keys` and your own keys |
 | 2026-10-12 | 5 GB STATE on a 64 GB card | `pinebook-grow-stateful`, leaving 25 GiB for Android |
 | 2026-10-13 | Video decoded on the CPU: Chrome found no `/dev/video-dec0`, and minigbm had no backend for Panfrost | udev names and `minigbm/panfrost.c`; hardware decoding confirmed on 2026-10-15 |
